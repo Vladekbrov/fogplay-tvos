@@ -1,0 +1,120 @@
+import SwiftUI
+
+/// Каталог игр (`GET /api/content/games/`).
+struct CatalogView: View {
+    @EnvironmentObject private var controller: SessionController
+
+    private let columns = [
+        GridItem(.adaptive(minimum: 300, maximum: 400), spacing: 48)
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if controller.games.isEmpty {
+                    emptyState
+                } else {
+                    LazyVGrid(columns: columns, spacing: 48) {
+                        ForEach(controller.games, id: \.id) { game in
+                            GameCard(game: game) {
+                                controller.startStream(game)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 60)
+                    .padding(.vertical, 40)
+                }
+            }
+            .navigationTitle("Каталог")
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    Button("Обновить") { controller.loadGames() }
+                        .disabled(controller.isBusy)
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if controller.isBusy {
+                        ProgressView()
+                    }
+                    Button("Выйти") { controller.logout() }
+                }
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "gamecontroller")
+                .font(.system(size: 72))
+                .foregroundStyle(.secondary)
+            Text(controller.statusText.isEmpty ? "Каталог загружается…" : controller.statusText)
+                .font(.title3)
+                .foregroundStyle(.secondary)
+            if let error = controller.errorText {
+                Text(error).font(.callout).foregroundStyle(.red)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(120)
+    }
+}
+
+/// Карточка игры в сетке каталога.
+private struct GameCard: View {
+    let game: FogplayGame
+    let play: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            cover
+
+            Text(game.name)
+                .font(.headline)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+
+            HStack(spacing: 12) {
+                if game.gamepad == "1" {
+                    Label("Геймпад", systemImage: "gamecontroller.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 12)
+                Button("Играть", action: play)
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+            }
+        }
+        .padding(16)
+        .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var cover: some View {
+        if let url = game.images.first.flatMap({ URL(string: $0) }) {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().aspectRatio(contentMode: .fill)
+                default:
+                    placeholder
+                }
+            }
+            .frame(height: 220)
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        } else {
+            placeholder
+                .frame(height: 220)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+    }
+
+    private var placeholder: some View {
+        ZStack {
+            Rectangle().fill(Color.gray.opacity(0.25))
+            Image(systemName: "photo")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+        }
+    }
+}

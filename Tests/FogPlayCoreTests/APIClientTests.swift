@@ -1,0 +1,163 @@
+import XCTest
+@testable import FogPlayCore
+
+private final class FakeTransport: APITransport {
+    private(set) var requests: [APIRequest] = []
+    var responseBody: String = "{}"
+    var statusCode: Int = 200
+
+    func data(for request: APIRequest) async throws -> (Data, URLResponse) {
+        requests.append(request)
+        let response = HTTPURLResponse(url: request.url, statusCode: statusCode,
+                                       httpVersion: "HTTP/1.1", headerFields: nil)!
+        return (Data(responseBody.utf8), response)
+    }
+}
+
+final class APIClientTests: XCTestCase {
+
+    private var transport: FakeTransport!
+    private var client: APIClient!
+
+    override func setUp() {
+        super.setUp()
+        transport = FakeTransport()
+        client = APIClient(transport: transport, tokenProvider: { "secret-token" })
+    }
+
+    // MARK: - Авторизация
+
+    func testSubmitPhoneRequest() async throws {
+        transport.responseBody = "{\"form\":\"otp\",\"invalidCount\":0,\"phone\":[\"79000000000\"]}"
+        let response = try await client.submitPhone(PhoneSubmitRequest(
+            phone: "79000000000", appId: "tvos:ru.mts.fogplay", deviceId: "abc123"
+        ))
+
+        let request = transport.requests[0]
+        XCTAssertEqual(request.method, .post)
+        XCTAssertEqual(request.url.absoluteString, "https://fogplay.mts.ru/api/login/mts-phone/")
+        XCTAssertEqual(request.headers["Accept"], "application/json")
+        XCTAssertEqual(request.headers["Content-Type"], "application/json")
+        XCTAssertNil(request.headers["Authorization"], "mts-phone/ не требует токена")
+
+        let body = try JSONParser.parse(String(data: request.body!, encoding: .utf8)!)
+        XCTAssertEqual(body["phone"]?.stringValue, "79000000000")
+        XCTAssertEqual(body["appId"]?.stringValue, "tvos:ru.mts.fogplay")
+        XCTAssertEqual(body["agreement"]?.boolValue, true)
+        XCTAssertEqual(body["subscribe"]?.boolValue, true)
+
+        XCTAssertEqual(response.form, "otp")
+        XCTAssertEqual(response.phones, ["79000000000"])
+    }
+
+    func testOTPAddsNoAuthButReturnsToken() async throws {
+        transport.responseBody = "{\"success\":true,\"token\":\"tok-123\"}"
+        let response = try await client.submitOTP(OtpSubmitRequest(
+            code: "1234", deviceId: "dev1", deviceName: "Apple-TV", appId: "tvos:ru.mts.fogplay"
+        ))
+
+        XCTAssertEqual(transport.requests[0].url.path, "/api/login/mts-otp/")
+        let body = try JSONParser.parse(String(data: transport.requests[0].body!, encoding: .utf8)!)
+        XCTAssertEqual(body["code"]?.stringValue, "1234")
+        XCTAssertEqual(body["deviceName"]?.stringValue, "Apple-TV")
+        XCTAssertTrue(response.success)
+        XCTAssertEqual(response.token, "tok-123")
+    }
+
+    func testAuthorizationHeaderFormat() {
+        XCTAssertEqual(APIClient.authorizationHeader(token: "tok"), "Basic " + Data("tok".utf8).base64EncodedString())
+        XCTAssertEqual(APIClient.authorizationHeader(token: "tok"), "Basic dG9r")
+    }
+
+    func testLogoutRequiresAuth() async throws {
+        transport.responseBody = "{\"success\":true}"
+        let response = try await client.logout(LogoutRequest(deviceId: "dev1", appId: "tvos:x"))
+        XCTAssertEqual(transport.requests[0].headers["Authorization"], "Basic c2VjcmV0LXRva2Vu")
+        XCTAssertTrue(response.success)
+    }
+
+    // MARK: - Каталог и заказ
+
+    func testGamesQueryParameters() async throws {
+        transport.responseBody = "[{\"id\":1,\"name\":\"Game\",\"gamepad\":\"1\",\"images\":[\"a.png\"]}]"
+        let games = try await client.games(search: "cyber", page: 2, gamepad: true)
+
+        let url = transport.requests[0].url
+        XCTAssertEqual(url.path, "/api/content/games/")
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+        let values = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value) })
+        XCTAssertEqual(values["search"], "cyber")
+        XCTAssertEqual(values["page"], "2")
+        XCTAssertEqual(values["gamepad"], "1")
+
+        XCTAssertEqual(games.count, 1)
+        XCTAssertEqual(games[0].name, "Game")
+        XCTAssertEqual(games[0].gamepad, "1")
+        XCTAssertEqual(games[0].images, ["a.png"])
+    }
+
+    func testCreateOrderQueryParameterOrder() async throws {
+        transport.responseBody = "{\"orderId\":42,\"url\":\"sess-xyz\",\"status\":1}"
+        let body = try await client.createOrder(CreateOrderRequest(
+            computerId: 7, tariffId: 3, app: "tvos:ru.mts.fogplay", version: "1.0.0",
+            deviceManufacturer: "Apple", deviceBrand: "Apple", deviceModel: "AppleTV14,1",
+            deviceUID: "uid-1", isTV: 1, gameId: 99, gamepadType: "gamepad", gamepadModel: "Siri Remote"
+        ))
+
+        let request = transport.requests[0]
+        XCTAssertEqual(request.method, .post)
+        XCTAssertEqual(request.headers["Authorization"], "Basic c2VjcmV0LXRva2Vu")
+
+        let query = (URLComponents(url: request.url, resolvingAgainstBaseURL: false)!.queryItems ?? [])
+            .map { "\($0.name)=\($0.value ?? "")" }
+        XCTAssertEqual(query.prefix(8), [
+            "computerId=7", "tariffId=3", "app=tvos:ru.mts.fogplay", "version=1.0.0",
+            "device_manufacturer=Apple", "device_brand=Apple", "device_model=AppleTV14,1", "is_tv=1"
+        ])
+        XCTAssertTrue(query.contains("gameId=99"))
+        XCTAssertTrue(query.contains("gamepadType=gamepad"))
+        XCTAssertTrue(query.contains("gamepadModel=Siri Remote"))
+        XCTAssertFalse(query.contains { $0.hasPrefix("steamacc=") }, "незаданные query не отправляются")
+
+        XCTAssertEqual(body.orderId, 42)
+        XCTAssertEqual(body.url, "sess-xyz")
+    }
+
+    func testOrderStatusURL() async throws {
+        transport.responseBody = "{\"status\":2,\"url\":\"sess-1\"}"
+        let status = try await client.orderStatus(id: 42)
+        XCTAssertEqual(transport.requests[0].url.absoluteString,
+                       "https://fogplay.mts.ru/api/order/status/?id=42")
+        XCTAssertEqual(status.status, 2)
+        XCTAssertEqual(status.url, "sess-1")
+    }
+
+    func testHTTPErrorThrows() {
+        transport.statusCode = 401
+        transport.responseBody = "{\"error\":\"unauthorized\"}"
+        let expectation = expectation(description: "throws")
+        Task {
+            do {
+                _ = try await client.userInfo()
+                XCTFail("expected error")
+            } catch let error as APIError {
+                if case .httpStatus(let code, let body) = error {
+                    XCTAssertEqual(code, 401)
+                    XCTAssertTrue(body.contains("unauthorized"))
+                } else {
+                    XCTFail("unexpected error \(error)")
+                }
+            }
+            expectation.fulfill()
+        }
+        wait(for: [expectation], timeout: 5)
+    }
+
+    func testContentHostEndpoints() {
+        XCTAssertEqual(APIEndpoint.gamesPopular().url().absoluteString,
+                       "http://api-devices.fogplay.mts.ru/games_popular.json")
+        XCTAssertEqual(APIEndpoint.channelsFree().url().absoluteString,
+                       "http://api-devices.fogplay.mts.ru/channels_free.json")
+        XCTAssertEqual(APIEndpoint.signalingWebSocketURL.absoluteString, "wss://remoteplay.mts.ru/ws/")
+    }
+}

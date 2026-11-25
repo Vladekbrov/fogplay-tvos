@@ -1,0 +1,420 @@
+import Foundation
+import Combine
+import SwiftUI
+import FogPlayCore
+import FogPlayNet
+
+/// Приёмник состояния геймпада (реализуется контроллером сессии).
+public protocol GamepadSender: AnyObject {
+    func sendGamepadState(_ state: GamepadState)
+}
+
+/// Приёмник «сырых» сообщений data channel (статистика стрима и т.п.).
+public protocol DataChannelSink: AnyObject {
+    var onDataMessage: ((String) -> Void)? { get set }
+}
+
+/// Поверхность рендера видео (реализуется реальным WebRTC-адаптером).
+public protocol VideoRenderTarget: AnyObject {
+    func attachVideoView(_ view: UIView)
+}
+
+/// Мозг приложения: авторизация, каталог, заказ сессии, стрим, ввод.
+///
+/// Вся навигация по протоколу описана в `fogplay_re/PROTOCOL.md`; здесь —
+/// только склейка UI с `FogPlayCore`/`FogPlayNet`. Класс намеренно не
+/// актор-изолирован: обновления `@Published` выполняются в `Task { @MainActor in }`,
+/// а колбэки транспорта приходят на главную очередь.
+public final class SessionController: ObservableObject {
+
+    public enum Phase: Equatable {
+        case login
+        case otp(phone: String)
+        case catalog
+        case connecting
+        case streaming
+    }
+
+    public struct StreamStats: Equatable {
+        public var fps: Int = 0
+        public var preset: String = ""
+        public var resolution: String = ""
+        public var encodeFull: Double = 0
+        public var gpuUsage: Double = 0
+
+        public init() {}
+    }
+
+    // MARK: - Состояние для UI
+
+    @Published public private(set) var phase: Phase = .login
+    @Published public private(set) var games: [FogplayGame] = []
+    @Published public private(set) var statusText: String = ""
+    @Published public private(set) var errorText: String?
+    @Published public private(set) var stats: StreamStats = StreamStats()
+    @Published public private(set) var isGamepadConnected: Bool = false
+    @Published public private(set) var selectedGame: FogplayGame?
+    @Published public private(set) var isBusy: Bool = false
+    @Published public private(set) var sessionState: RemotePlaySession.State = .idle
+
+    // MARK: - Зависимости
+
+    public let auth: AuthStore
+    public let api: APIClient
+    public let input: GameControllerInput
+
+    private var session: RemotePlaySession?
+    private var rtcClient: RTCClient?
+    private let rtcFactory: () -> RTCClient
+    private let log: (String) -> Void
+
+    // MARK: - Init
+
+    public init(
+        auth: AuthStore = AuthStore(),
+        transport: APITransport = URLSessionTransport(),
+        rtcFactory: @escaping () -> RTCClient = { StubRTCClient() },
+        log: @escaping (String) -> Void = { _ in }
+    ) {
+        self.auth = auth
+        self.api = APIClient(transport: transport, tokenProvider: { [auth] in auth.token })
+        self.rtcFactory = rtcFactory
+        self.log = log
+        self.input = GameControllerInput()
+        super.init()
+
+        input.sender = self
+        if auth.isAuthorized {
+            self.phase = .catalog
+            self.loadGames()
+        }
+    }
+
+    // MARK: - Авторизация
+
+    public func submitPhone(_ phone: String) {
+        let digits = String(phone.filter { $0.isNumber }.suffix(11))
+        guard digits.count == 11, digits.hasPrefix("7") else {
+            errorText = "Введите номер в формате 79XXXXXXXXX"
+            return
+        }
+        isBusy = true
+        errorText = nil
+        Task { @MainActor in
+            do {
+                let response = try await api.submitPhone(
+                    PhoneSubmitRequest(phone: digits, appId: auth.appId, deviceId: auth.deviceId)
+                )
+                isBusy = false
+                switch response.form {
+                case "otp":
+                    phase = .otp(phone: digits)
+                    statusText = "Код отправлен по SMS"
+                case "captcha":
+                    errorText = "Сервер запросил капчу — в порте она не поддерживается"
+                default:
+                    errorText = "Сервер не принял номер (invalidCount=\(response.invalidCount ?? 0))"
+                }
+            } catch {
+                isBusy = false
+                errorText = describe(error)
+            }
+        }
+    }
+
+    public func submitOTP(_ code: String) {
+        let digits = String(code.filter { $0.isNumber })
+        guard digits.count >= 4 else {
+            errorText = "Код должен быть не короче 4 цифр"
+            return
+        }
+        isBusy = true
+        errorText = nil
+        Task { @MainActor in
+            do {
+                let response = try await api.submitOTP(
+                    OtpSubmitRequest(code: digits, deviceId: auth.deviceId,
+                                     deviceName: auth.deviceName, appId: auth.appId)
+                )
+                isBusy = false
+                if response.success, let token = response.token, !token.isEmpty {
+                    auth.token = token
+                    statusText = "Авторизация выполнена"
+                    phase = .catalog
+                    loadGames()
+                } else if response.form == "otp" {
+                    errorText = "Неверный код, попробуйте снова"
+                } else {
+                    errorText = "Сервер не выдал токен"
+                }
+            } catch {
+                isBusy = false
+                errorText = describe(error)
+            }
+        }
+    }
+
+    /// Возврат с экрана OTP к вводу номера.
+    public func backToPhone() {
+        errorText = nil
+        statusText = ""
+        phase = .login
+    }
+
+    public func logout() {
+        stopStream()
+        auth.clear()
+        games = []
+        selectedGame = nil
+        statusText = ""
+        errorText = nil
+        phase = .login
+    }
+
+    // MARK: - Каталог
+
+    public func loadGames() {
+        isBusy = true
+        Task { @MainActor in
+            do {
+                let games = try await api.games(page: 1, gamepad: true)
+                self.games = games
+                isBusy = false
+                statusText = games.isEmpty ? "Каталог пуст" : "Игр: \(games.count)"
+            } catch {
+                isBusy = false
+                errorText = describe(error)
+            }
+        }
+    }
+
+    // MARK: - Сессия
+
+    public func startStream(_ game: FogplayGame) {
+        selectedGame = game
+        phase = .connecting
+        errorText = nil
+        statusText = "Ищем доступный компьютер…"
+        isBusy = true
+
+        Task { @MainActor in
+            do {
+                let computers = try await api.computers()
+                guard let target = Self.pickComputer(computers) else {
+                    throw SessionError.failed("нет совместимых компьютеров")
+                }
+                statusText = "Создаём сессию…"
+
+                let order = try await api.createOrder(CreateOrderRequest(
+                    computerId: target.computerId,
+                    tariffId: target.tariffId,
+                    app: auth.appId,
+                    version: Self.clientVersion,
+                    deviceManufacturer: "Apple",
+                    deviceBrand: "Apple",
+                    deviceModel: auth.deviceName,
+                    deviceUID: auth.deviceId,
+                    isTV: 1,
+                    gameId: game.id,
+                    gamepadType: "gamepad",
+                    gamepadModel: "Siri Remote",
+                    network: "wifi"
+                ))
+
+                guard let sessionId = order.url, !sessionId.isEmpty else {
+                    throw SessionError.failed(order.error ?? "сервер не вернул session id")
+                }
+                isBusy = false
+                connectSignaling(sessionId: sessionId)
+            } catch {
+                isBusy = false
+                errorText = describe(error)
+                phase = .catalog
+            }
+        }
+    }
+
+    public func stopStream() {
+        session?.disconnect()
+        session = nil
+        rtcClient?.close()
+        rtcClient = nil
+        input.stop()
+        isGamepadConnected = false
+        if phase == .streaming || phase == .connecting {
+            phase = .catalog
+        }
+    }
+
+    private func connectSignaling(sessionId: String) {
+        let client = rtcFactory()
+        rtcClient = client
+        (client as? DataChannelSink)?.onDataMessage = { [weak self] text in
+            Task { @MainActor in
+                self?.handleDataMessage(text)
+            }
+        }
+
+        let options = RemotePlaySession.Options(
+            sessionId: sessionId,
+            controlOnly: false,
+            relayOnly: false,
+            gamepad: true,
+            isPS: false,
+            // Android предпочитает H265; если offer сервера его не содержит,
+            // мангнг не сломает SDP — PT просто не переместится.
+            preferredVideoCodec: "H265"
+        )
+
+        let stomp = StompWebSocketClient(url: APIEndpoint.signalingWebSocketURL, log: log)
+        let session = RemotePlaySession(options: options, stomp: stomp, rtc: client)
+        session.delegate = self
+        self.session = session
+        session.start()
+
+        input.start()
+        statusText = "Подключаемся к сигналингу…"
+    }
+
+    // MARK: - Ввод
+
+    public func attachVideoView(_ view: UIView) {
+        (rtcClient as? VideoRenderTarget)?.attachVideoView(view)
+    }
+
+    public func sendText(_ text: String) {
+        for character in text {
+            session?.send(.unicodeInput(String(character)))
+        }
+    }
+
+    public func sendCharacter(_ character: Character) {
+        if let press = KeyPress.from(character: character) {
+            session?.send(press.keydown)
+            session?.send(press.keyup)
+        } else {
+            session?.send(.unicodeInput(String(character)))
+        }
+    }
+
+    private func handleDataMessage(_ text: String) {
+        guard let message = DataChannelMessage.parse(text) else { return }
+        if case .stats(let fps, let preset, let resolutions, let encodeFull, let gpu) = message {
+            var updated = StreamStats()
+            updated.fps = fps
+            updated.preset = preset
+            if let first = resolutions.first {
+                updated.resolution = "\(first.0)×\(first.1)"
+            }
+            updated.encodeFull = encodeFull ?? 0
+            updated.gpuUsage = gpu ?? 0
+            stats = updated
+        }
+    }
+
+    // MARK: - Утилиты
+
+    public static var clientVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+    }
+
+    /// Выбор компьютера из `GET /api/content/computer/`
+    /// (`ComputersResponse`: `{computers: [{id, tariff_id, is_compatible_version, ...}]}`).
+    public static func pickComputer(_ json: JSON) -> (computerId: Int, tariffId: Int)? {
+        var candidates: [JSON] = []
+        if case .array(let items) = json {
+            candidates = items
+        } else if let computers = json["computers"], case .array(let items) = computers {
+            candidates = items
+        } else if let data = json["data"], case .array(let items) = data {
+            candidates = items
+        } else if let data = json["data"], let computers = data["computers"],
+                  case .array(let items) = computers {
+            candidates = items
+        }
+
+        for candidate in candidates {
+            let id = candidate["id"]?.stringValue ?? candidate["id"]?.intValue.map(String.init)
+            let tariff = candidate["tariff_id"]?.stringValue ?? candidate["tariff_id"]?.intValue.map(String.init)
+            guard let id = id, let tariff = tariff,
+                  let computerId = Int(id), let tariffId = Int(tariff) else { continue }
+            if let compatible = candidate["is_compatible_version"]?.boolValue, !compatible { continue }
+            return (computerId, tariffId)
+        }
+        return nil
+    }
+
+    private func describe(_ error: Error) -> String {
+        if let apiError = error as? APIError {
+            switch apiError {
+            case .httpStatus(let code, let body):
+                return "Ошибка \(code): \(String(body.prefix(200)))"
+            case .transport(let message):
+                return "Сеть: \(message)"
+            case .decoding(let message):
+                return "Разбор ответа: \(message)"
+            }
+        }
+        if let sessionError = error as? SessionError, case .failed(let reason) = sessionError {
+            return reason
+        }
+        return error.localizedDescription
+    }
+}
+
+// MARK: - RemotePlaySessionDelegate
+
+extension SessionController: RemotePlaySessionDelegate {
+
+    public func remotePlaySession(_ session: RemotePlaySession, didChangeState state: RemotePlaySession.State) {
+        sessionState = state
+        statusText = Self.describe(state: state)
+        switch state {
+        case .streaming:
+            phase = .streaming
+        case .failed(let reason):
+            errorText = reason
+            if phase == .streaming { phase = .connecting }
+        case .finished:
+            input.stop()
+            isGamepadConnected = false
+            if phase == .streaming { phase = .catalog }
+        default:
+            break
+        }
+    }
+
+    public func remotePlaySessionDidStartStreaming(_ session: RemotePlaySession) {
+        phase = .streaming
+        statusText = "Стрим идёт"
+    }
+
+    public func remotePlaySession(_ session: RemotePlaySession, didFailWithError error: Error) {
+        errorText = describe(error)
+    }
+
+    public func remotePlaySession(_ session: RemotePlaySession, didReceiveInfo info: String) {
+        statusText = info
+    }
+
+    public static func describe(state: RemotePlaySession.State) -> String {
+        switch state {
+        case .idle: return "Ожидание"
+        case .connecting: return "Подключение к сигналингу…"
+        case .connected: return "Сигналинг подключён"
+        case .negotiating: return "Согласование WebRTC…"
+        case .streaming: return "Стрим идёт"
+        case .disconnecting: return "Отключаемся…"
+        case .finished: return "Сессия завершена"
+        case .failed(let reason): return "Ошибка: \(reason)"
+        }
+    }
+}
+
+// MARK: - GamepadSender
+
+extension SessionController: GamepadSender {
+    public func sendGamepadState(_ state: GamepadState) {
+        session?.send(gamepadState: state)
+    }
+}

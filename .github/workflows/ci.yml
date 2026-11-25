@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # Ядро протокола + тесты: чистый Foundation-код, поэтому проверяется
+  # на macOS и на Linux (два независимых компилятора).
+  core-tests-macos:
+    name: swift test (macOS)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: swift --version
+
+      - name: Run core tests
+        run: swift test --parallel
+
+  core-tests-linux:
+    name: swift test (Linux)
+    runs-on: ubuntu-latest
+    container: swift:5.10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run core tests
+        run: swift test --parallel
+
+  # Сборка tvOS-приложения: XcodeGen + xcodebuild для симулятора.
+  # GoogleWebRTC не подключён, поэтому компилируется заглушка RTC —
+  # приложение должно собираться всегда.
+  build-tvos-app:
+    name: Build tvOS app (simulator)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+        working-directory: tvos-app
+
+      - name: Build for tvOS Simulator
+        run: |
+          xcodebuild -project FogPlayTV.xcodeproj \
+            -scheme FogPlayTV \
+            -destination 'generic/platform=tvOS Simulator' \
+            -configuration Debug \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
