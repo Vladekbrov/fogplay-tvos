@@ -195,8 +195,9 @@ public enum ServerSignalingMessage {
         case "connection_info":
             // data — JSON-строка: {"status":"invalid_connections_existed"}
             let status: String
-            if let data = root["data"]?.stringValue {
-                status = (try? JSONParser.parse(data))["status"]?.stringValue ?? ""
+            if let data = root["data"]?.stringValue,
+               let parsed = try? JSONParser.parse(data) {
+                status = parsed["status"]?.stringValue ?? ""
             } else {
                 status = root["data"]?["status"]?.stringValue ?? ""
             }

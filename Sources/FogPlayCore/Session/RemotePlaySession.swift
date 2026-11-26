@@ -225,7 +225,7 @@ public final class RemotePlaySession {
         case .connectionInfo(let status):
             delegate?.remotePlaySession(self, didReceiveInfo: status)
 
-        case .unknown(let id):
+        case .unknown:
             // Android логирует "Unknown message type: <id>" и продолжает.
             break
         }
@@ -247,12 +247,11 @@ extension RemotePlaySession: StompChannelDelegate {
     }
 
     public func stompChannel(_ channel: StompChannel, didReceiveFrame frame: StompFrame) {
-        guard frame.command == "MESSAGE", let body = frame.body else {
-            if frame.command == "ERROR" {
-                fail("STOMP ERROR: \(body ?? "")")
-            }
+        if frame.command == "ERROR" {
+            fail("STOMP ERROR: \(frame.body ?? "")")
             return
         }
+        guard frame.command == "MESSAGE", let body = frame.body else { return }
 
         do {
             let message = try ServerSignalingMessage.parse(body)

@@ -1,5 +1,11 @@
 import Foundation
 
+// На Linux URLResponse/HTTPURLResponse/URLSession живут в отдельном модуле
+// FoundationNetworking; на Apple-платформах они часть Foundation.
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
 /// HTTP-запрос к API FogPlay.
 public struct APIRequest {
     public let method: HTTPMethod

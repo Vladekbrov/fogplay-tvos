@@ -79,7 +79,9 @@ public enum StompCodec {
     public static func unescapeHeaderValue(_ value: String) -> String {
         guard value.contains("\\") else { return value }
         var out = ""
-        var iterator = value.makeIterator()
+        // Итерируем по скалярам (не по Character): String.Iterator отдаёт
+        // Character, а unicodeScalars.append принимает только Unicode.Scalar.
+        var iterator = value.unicodeScalars.makeIterator()
         while let scalar = iterator.next() {
             if scalar == "\\", let escaped = iterator.next() {
                 switch escaped {
