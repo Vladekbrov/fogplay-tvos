@@ -59,3 +59,55 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             clean build
+
+  # Сборка с РЕАЛЬНЫМ GoogleWebRTC: проверяет компиляцию настоящего
+  # адаптера WebRTCClient.swift (в обычной сборке компилируется заглушка).
+  # Джоб платный (macOS-минуты ×10 + 66 МБ xcframework), поэтому запускается
+  # только вручную (workflow_dispatch) или когда меняется сам адаптер,
+  # спека XcodeGen или CI. Локально: см. README («Сборка с реальным WebRTC»).
+  build-tvos-webrtc:
+    name: Build tvOS app (real WebRTC)
+    runs-on: macos-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.head_commit.modified, 'tvos-app/FogPlayTV/Playback/WebRTCClient.swift') ||
+      contains(github.event.head_commit.modified, 'tvos-app/FogPlayTV/Playback/VideoSurface.swift') ||
+      contains(github.event.head_commit.modified, 'tvos-app/project.yml') ||
+      contains(github.event.head_commit.modified, 'tvos-app/tools/webrtc-spec.py') ||
+      contains(github.event.head_commit.modified, '.github/workflows/ci.yml')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      # webrtc-sdk/Specs 150.7871.01: xcframework со слайсами tvos-arm64 и
+      # tvos-arm64-simulator, MinimumOSVersion 17.0, модуль WebRTC.
+      - name: Download GoogleWebRTC xcframework
+        working-directory: tvos-app
+        run: |
+          mkdir -p Frameworks
+          curl -fL --retry 3 -o Frameworks/WebRTC.xcframework.zip \
+            https://github.com/webrtc-sdk/Specs/releases/download/150.7871.01/WebRTC.xcframework.zip
+          unzip -q Frameworks/WebRTC.xcframework.zip -d Frameworks
+          rm Frameworks/WebRTC.xcframework.zip
+          test -d Frameworks/WebRTC.xcframework/tvos-arm64
+
+      - name: Generate Xcode project with WebRTC
+        working-directory: tvos-app
+        run: |
+          python3 tools/webrtc-spec.py
+          xcodegen generate --spec project.webrtc.yml
+
+      - name: Build for tvOS
+        working-directory: tvos-app
+        run: |
+          xcodebuild -project FogPlayTV.xcodeproj \
+            -scheme FogPlayTV \
+            -destination 'generic/platform=tvOS' \
+            -configuration Debug \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
