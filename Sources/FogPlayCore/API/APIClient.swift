@@ -112,7 +112,7 @@ public struct APIClient {
 
     // MARK: - Каталог
 
-    public func config() async throws -> JSON { try await perform(.config()) }
+    public func config(app: String) async throws -> JSON { try await perform(.config(app: app)) }
 
     public func games(search: String? = nil, genre: String? = nil, page: Int? = nil,
                       gamepad: Bool? = nil) async throws -> [FogplayGame] {
@@ -125,7 +125,15 @@ public struct APIClient {
         FogplayGame.parseArray(try await perform(.library(page: page)))
     }
 
-    public func computers() async throws -> JSON { try await perform(.computers()) }
+    /// `GET api/content/computer/` — список компьютеров. `app` и `version`
+    /// обязательны для сервера (см. `Endpoint.computers`).
+    public func computers(app: String, version: String, gameId: Int? = nil) async throws -> JSON {
+        try await perform(.computers(app: app, version: version, gameId: gameId))
+    }
+
+    public func computerAuto(app: String, version: String, gameId: Int) async throws -> JSON {
+        try await perform(.computerAuto(app: app, version: version, gameId: gameId))
+    }
 
     public func stunServers() async throws -> JSON { try await perform(.stunServers()) }
 

@@ -122,6 +122,59 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(games[0].images, ["a.png"])
     }
 
+    // Регрессия: `api/content/computer/` требует ОБЯЗАТЕЛЬНЫЕ @Query("app")
+    // и @Query("version") (Android: ComputersRetrofitService.getComputers).
+    // Без них сервер отвечает 400 «Отсутствуют обязательные параметры: app,
+    // version» — на этом падал старт сессии на реальном Apple TV, потому что
+    // порт звал computers() вообще без query.
+    func testComputersSendsRequiredAppAndVersion() async throws {
+        transport.responseBody = "{\"computers\":[{\"id\":7,\"tariff_id\":3,\"is_compatible_version\":true}]}"
+        _ = try await client.computers(app: "tvos:ru.mts.fogplay", version: "1.0", gameId: 99)
+
+        let request = transport.requests[0]
+        XCTAssertEqual(request.method, .get)
+        XCTAssertEqual(request.headers["Authorization"], "Basic c2VjcmV0LXRva2Vu")
+
+        let query = queryString(request.url)
+        XCTAssertEqual(query.prefix(3), [
+            "app=tvos:ru.mts.fogplay", "version=1.0", "game_id=99"
+        ])
+        XCTAssertEqual(normalizedPath(request.url), "/api/content/computer")
+        XCTAssertTrue(request.url.absoluteString.hasPrefix("https://fogplay.mts.ru/api/content/computer/?"))
+    }
+
+    func testComputersOmitsUnsetOptionalQuery() async throws {
+        transport.responseBody = "{\"computers\":[]}"
+        _ = try await client.computers(app: "tvos:ru.mts.fogplay", version: "1.0")
+
+        let query = queryString(transport.requests[0].url)
+        XCTAssertEqual(query, ["app=tvos:ru.mts.fogplay", "version=1.0"])
+        XCTAssertFalse(query.contains { $0.hasPrefix("game_id=") })
+        XCTAssertFalse(query.contains { $0.hasPrefix("turnIp=") })
+    }
+
+    func testComputerAutoSendsRequiredParameters() async throws {
+        transport.responseBody = "{\"computers\":[]}"
+        _ = try await client.computerAuto(app: "tvos:ru.mts.fogplay", version: "1.0", gameId: 5)
+
+        let query = queryString(transport.requests[0].url)
+        XCTAssertEqual(query.prefix(4), [
+            "app=tvos:ru.mts.fogplay", "version=1.0", "game_id=5", "no_cache=1"
+        ])
+        XCTAssertEqual(normalizedPath(transport.requests[0].url), "/api/content/computer-auto")
+    }
+
+    // `AppConfigService.clientConfig`: @GET("config/") с обязательным
+    // @Query("app") — та же ошибка 400, если его не передать.
+    func testConfigSendsRequiredApp() async throws {
+        transport.responseBody = "{}"
+        _ = try await client.config(app: "tvos:ru.mts.fogplay")
+
+        let query = queryString(transport.requests[0].url)
+        XCTAssertEqual(query, ["app=tvos:ru.mts.fogplay"])
+        XCTAssertEqual(normalizedPath(transport.requests[0].url), "/api/config")
+    }
+
     func testCreateOrderQueryParameterOrder() async throws {
         transport.responseBody = "{\"orderId\":42,\"url\":\"sess-xyz\",\"status\":1}"
         let body = try await client.createOrder(CreateOrderRequest(

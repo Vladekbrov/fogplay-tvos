@@ -198,7 +198,15 @@ public final class SessionController: ObservableObject {
 
         Task { @MainActor in
             do {
-                let computers = try await api.computers()
+                // `app` и `version` обязательны для api/content/computer/ (Android:
+                // ComputersRetrofitService.getComputers). Без них сервер отвечает
+                // 400 «Отсутствуют обязательные параметры: app, version».
+                // `game_id` опционален, но Android тоже передаёт его при старте сессии.
+                let computers = try await api.computers(
+                    app: auth.appId,
+                    version: Self.clientVersion,
+                    gameId: game.id
+                )
                 guard let target = Self.pickComputer(computers) else {
                     throw SessionError.failed("нет совместимых компьютеров")
                 }

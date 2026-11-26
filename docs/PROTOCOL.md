@@ -38,14 +38,25 @@
 | Игра | `GET /api/content/game/?id=` | `GameInfoResponse` |
 | Библиотека | `GET /api/content/library/?...` | `List<FogplayGame>` |
 | High demand | `GET /api/content/high-demand/` | `List<HighDemandInfo>` |
-| Компьютеры | `GET /api/content/computer/` | `ComputersResponse` |
-| Авто-подбор | `GET /api/content/computer-auto/` | `AutoCandidatesResponse` |
+| Компьютеры | `GET /api/content/computer/?app=&version=&game_id=&turnIp=&page=` | `ComputersResponse` |
+| Авто-подбор | `GET /api/content/computer-auto/?app=&version=&game_id=&no_cache=&turnIp=&steamacc=` | `AutoCandidatesResponse` |
 | Промокоды | `GET /api/content/promo-codes/` | `List<FogplayPromoCode>` |
 | STUN | `GET /api/content/stun-servers/` | `BestServersResponse` |
 | Отзывы | `POST /api/order/review/` | — |
 | TV-каналы | `GET http://api-devices.fogplay.mts.ru/channels_free.json` | `TvChannelResponse` |
 | Популярные игры | `GET .../games_popular.json` | `List<GameResponse>` |
 | KION | `GET .../movies_*.json`, `serials_*.json` | `KionContentResponse` |
+
+> **Обязательные query `app` и `version`** (проверено на живом сервере):
+> `GET /api/content/computer/`, `/api/content/computer-auto/` и
+> `POST /api/order/create/` отвечают `400 {"name":"Bad Request","message":
+> "Отсутствуют обязательные параметры: app, version","code":0,"status":400}`,
+> если этих параметров нет в query. В Android их шлет
+> `FogplayApiEnvironment` (`appId` = `"android:" + packageName`,
+> `appVersion` = `PackageInfo.versionName`) — см.
+> `ComputersRetrofitService.getComputers` и `CheckoutRetrofitService.createOrder`.
+> `GET /api/config/` требует только `app`. Эндпоинты контента на
+> `api-devices` (игры, каналы) — без них.
 
 `FogplayGame`: `{ id:int, min_price:float, saves_online:str, name:str, images:[str], metacritic_score:int?, description:str?, gamepad:str }`
 

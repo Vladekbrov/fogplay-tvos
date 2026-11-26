@@ -85,8 +85,10 @@ public extension APIEndpoint {
 
     // MARK: - Каталог
 
-    static func config() -> APIEndpoint {
-        APIEndpoint(method: .get, path: "api/config/", requiresAuth: true)
+    // `AppConfigService.clientConfig`: @GET("config/") с обязательным @Query("app").
+    // Без `app` сервер отвечает 400 «Отсутствуют обязательные параметры».
+    static func config(app: String) -> APIEndpoint {
+        APIEndpoint(method: .get, path: "api/config/", query: [("app", app)], requiresAuth: true)
     }
 
     static func games(search: String? = nil, genre: String? = nil, page: Int? = nil,
@@ -113,12 +115,37 @@ public extension APIEndpoint {
         APIEndpoint(method: .get, path: "api/content/high-demand/", requiresAuth: true)
     }
 
-    static func computers() -> APIEndpoint {
-        APIEndpoint(method: .get, path: "api/content/computer/", requiresAuth: true)
+    // `ComputersRetrofitService.getComputers`: @GET("api/content/computer/") с
+    // ОБЯЗАТЕЛЬНЫМИ @Query("app") и @Query("version") (значения —
+    // `environment.appId` = "android:" + packageName и
+    // `PackageInfo.versionName`). Без них сервер отдаёт 400
+    // «Отсутствуют обязательные параметры: app, version».
+    // `game_id` опционален (в Android приходит из GetComputersRequest).
+    static func computers(app: String, version: String, gameId: Int? = nil,
+                          turnIp: String? = nil, page: Int? = nil) -> APIEndpoint {
+        var query: [(String, String?)] = [
+            ("app", app),
+            ("version", version),
+            ("game_id", gameId.map { String($0) }),
+            ("turnIp", turnIp),
+            ("page", page.map { String($0) })
+        ]
+        return APIEndpoint(method: .get, path: "api/content/computer/", query: query, requiresAuth: true)
     }
 
-    static func computerAuto() -> APIEndpoint {
-        APIEndpoint(method: .get, path: "api/content/computer-auto/", requiresAuth: true)
+    // `ComputersRetrofitService.getAutoCandidates`: @GET("api/content/computer-auto/")
+    // с обязательными @Query("app"), @Query("version"), @Query("game_id")
+    // и @Query("no_cache").
+    static func computerAuto(app: String, version: String, gameId: Int,
+                             noCache: Int = 1, turnIp: String? = nil) -> APIEndpoint {
+        var query: [(String, String?)] = [
+            ("app", app),
+            ("version", version),
+            ("game_id", String(gameId)),
+            ("no_cache", String(noCache)),
+            ("turnIp", turnIp)
+        ]
+        return APIEndpoint(method: .get, path: "api/content/computer-auto/", query: query, requiresAuth: true)
     }
 
     static func promoCodes() -> APIEndpoint {
