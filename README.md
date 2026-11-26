@@ -70,6 +70,7 @@ tvos-app/
   FogPlayTV/Input/                 GameControllerInput (GCController → wire-сообщения gamepad)
   FogPlayTV/tools/webrtc-spec.py   генератор project.webrtc.yml (вариант со фреймворком)
   FogPlayTV/tools/verify_ipa.py    верификатор IPA: Mach-O, plist, встроенный WebRTC
+  FogPlayTV/tools/check_endpoint_code.py  проверка, что фикс протокола попал в бинарник
 .github/workflows/ci.yml           swift test (macOS + Linux) + сборка tvOS-приложения
 .github/workflows/ipa.yml          сборка с реальным WebRTC + упаковка неподписанного IPA
 docs/PROTOCOL.md                   спецификация протокола (результат RE)
@@ -192,6 +193,20 @@ python3 tvos-app/tools/verify_ipa.py FogPlayTV-unsigned.ipa
 (tvOS-слайс) и то, что в бинарнике есть символы `RTCPeerConnection` —
 то есть слинкован настоящий адаптер, а не заглушка. Последний прогон
 заканчивается строкой `ALL CHECKS PASSED`.
+
+После правки протокола это проверяет только структуру, но не сам фикс.
+Второй скрипт смотрит именно на код: он разбирает манглированные
+Swift-символы в бинарнике и подтверждает, что нужная версия функции
+скомпилирована (короткие литералы вроде `game_id` грепнуть нельзя —
+Swift держит их inline в указателе):
+
+```bash
+python3 tvos-app/tools/check_endpoint_code.py FogPlayTV-unsigned.ipa
+```
+
+Список обязательных символов лежит в начале файла — его правят под
+текущую задачу. Набор меток аргументов (`3app7version6gameId…`)
+однозначно доказывает, что в IPA попала именно новая сигнатура.
 
 ### Установка на Apple TV
 
