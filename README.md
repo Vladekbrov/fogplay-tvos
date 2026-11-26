@@ -8,17 +8,19 @@ SwiftUI-приложение для Apple TV, которое авторизуе�
 Полная спецификация — [`docs/PROTOCOL.md`](docs/PROTOCOL.md) (REST API, авторизация,
 STOMP-сигналинг, WebRTC-конфигурация, форматы ввода, стейт-машина).
 
-## ⚠️ Статус: код не проверен компилятором
+## Статус
 
-**Ни одной сборки и ни одного теста на момент написания README не выполнялось.**
-Причина: машина разработки — Windows, а установленный Swift 6.4.3 for Windows неработоспособен
-(в тулчейне `6.4.3+Asserts` отсутствует `usr/lib/swift/windows`, в системе нет MS CRT —
-ни заголовков `vcruntime.h`/`windows.h`, ни импортных библиотек `ucrt.lib`/`vcruntime.lib`;
-WSL2 недоступен — виртуализация выключена).
+Код проверен компилятором и тестами в CI (GitHub Actions, репозиторий `Pomkogai/fogplay-tvos`):
 
-Поэтому **все ~20 файлов исходников и 7 файлов тестов требуют проверки компилятором**.
-Ожидаемо понадобится несколько итераций исправления ошибок компиляции (типы, имена параметров,
-сигнатуры делегатов WebRTC). CI-пайплайн для этого подготовлен — см. ниже.
+* **68/68 XCTest-тестов ядра** выполняются и проходят на macOS и на Linux
+  (два независимых компилятора, без сети и симулятора);
+* **tvOS-приложение собирается** `xcodebuild`'ом под `generic/platform=tvOS` без подписи;
+* сборка с **реальным GoogleWebRTC** (настоящий адаптер `WebRTCClient.swift`, не заглушка)
+  проверяется отдельным условным джобом — см. [CI](#ci) и [Сборка с реальным WebRTC](#сборка-с-реальным-webrtc).
+
+Машина разработки, на которой делался порт, — Windows (локальный Swift for Windows неработоспособен,
+WSL2 недоступен), поэтому вся проверка идёт через CI. **На реальном Apple TV порт не запускался** —
+не проверены живая авторизация, заказ сессии, видео и звук (см. [Что работает, а что — нет](#что-работает-а-что--нет)).
 
 ## Архитектура
 
@@ -65,6 +67,7 @@ tvos-app/
   FogPlayTV/Views/                 LoginView, CatalogView, StreamView
   FogPlayTV/Playback/              WebRTCClient (#if canImport(WebRTC)), StubRTCClient, VideoSurface
   FogPlayTV/Input/                 GameControllerInput (GCController → wire-сообщения gamepad)
+  FogPlayTV/tools/webrtc-spec.py   генератор project.webrtc.yml (вариант со фреймворком)
 .github/workflows/ci.yml           swift test (macOS + Linux) + сборка tvOS-приложения
 docs/PROTOCOL.md                   спецификация протокола (результат RE)
 ```
@@ -104,41 +107,61 @@ swift test            # macOS / Linux: FogPlayCore + 7 файлов тестов
 cd fogplay_tvos/tvos-app
 xcodegen generate                 # создаст FogPlayTV.xcodeproj
 xcodebuild -project FogPlayTV.xcodeproj -scheme FogPlayTV \
-  -destination 'generic/platform=tvOS Simulator' \
-  CODE_SIGNING_ALLOWED=NO clean build
+  -destination 'generic/platform=tvOS' \
+  -configuration Debug \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+  clean build
 ```
 
-Или открой `FogPlayTV.xcodeproj` в Xcode и запусти на tvOS Simulator / устройстве.
+Или открой `FogPlayTV.xcodeproj` в Xcode и запусти на tvOS Simulator / устройстве
+(таргет — tvOS 17.0).
 
-## Подключение реального WebRTC
+## Сборка с реальным WebRTC
 
 Без фреймворка приложение собирается с заглушкой `StubRTCClient`: сигналинг работает
 полностью, медиа-путь выключен. Для настоящего стрима:
 
-1. Получи xcframework GoogleWebRTC (сборка под tvOS, arm64 + arm64-simulator),
-   например `WebRTC.xcframework`.
-2. Положи его в `tvos-app/Frameworks/WebRTC.xcframework` и добавь в `project.yml`:
+1. Скачай xcframework с tvOS-слайсами — проверенная сборка
+   [`webrtc-sdk/Specs` 150.7871.01](https://github.com/webrtc-sdk/Specs/releases/download/150.7871.01/WebRTC.xcframework.zip)
+   (65.9 МБ; внутри `tvos-arm64` + `tvos-arm64-simulator`, модуль называется `WebRTC`,
+   `MinimumOSVersion 17.0`, в заголовках есть H.265 — `RTCVideoEncoderH265.h`,
+   `RTCVideoDecoderH265.h`, — тот кодек, который сервер MTS предпочитает в offer):
 
-   ```yaml
-   targets:
-     FogPlayTV:
-       # ...
-       dependencies:
-         - framework: Frameworks/WebRTC.xcframework
-           embed: true
-           codeSignOnCopy: true
+   ```bash
+   cd tvos-app
+   mkdir -p Frameworks
+   curl -fL -o Frameworks/WebRTC.xcframework.zip \
+     https://github.com/webrtc-sdk/Specs/releases/download/150.7871.01/WebRTC.xcframework.zip
+   unzip -q Frameworks/WebRTC.xcframework.zip -d Frameworks
+   rm Frameworks/WebRTC.xcframework.zip
    ```
 
-3. Убедись, что `tvos-app/FogPlayTV/Playback/WebRTCClient.swift` компилируется
-   (файл целиком под `#if canImport(WebRTC)`), — при другой версии фреймворка могут
-   потребоваться правки сигнатур делегатов `RTCPeerConnectionDelegate` /
-   `RTCDataChannelDelegate` (в файле есть пометка об этом).
-4. `RootView` автоматически выберет `WebRTCClient()` вместо заглушки
-   (условие `#if canImport(WebRTC)` в `FogPlayTVApp.swift`).
+2. Сгенерируй вариант проекта **с** фреймворком (базовая `project.yml` намеренно
+   остаётся без него — чтобы сборка заглушкой работала всегда):
 
-Рекомендуемая сборка WebRTC под tvOS: `is_arch_specific=true` + `target_os="tvos"`
-в `gn gen`, с включённым H.265 (OpenH264 заменяется на VideoToolbox-кодек) — сервер
-MTS предпочитает H.265 в offer.
+   ```bash
+   python3 tools/webrtc-spec.py            # пишет project.webrtc.yml
+   xcodegen generate --spec project.webrtc.yml
+   ```
+
+3. Собери:
+
+   ```bash
+   xcodebuild -project FogPlayTV.xcodeproj -scheme FogPlayTV \
+     -destination 'generic/platform=tvOS' \
+     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+     clean build
+   ```
+
+`RootView`/`FogPlayTVApp` выбирают `WebRTCClient()` вместо заглушки автоматически
+(условие `#if canImport(WebRTC)`), поэтому при подключённом фреймворке медиа-путь
+включается сам. Сигнатуры делегатов в `WebRTCClient.swift` сверены с ObjC-заголовками
+именно этой сборки; при смене версии фреймворка могут потребоваться правки
+(clang-импортёр убирает «лишние» слова из селекторов: `didChangeIceConnectionState:`
+приходит как `peerConnection(_:didChange:)`).
+
+Альтернатива — своя сборка из исходников: `webrtc-sdk/webrtc-build`
+(`is_arch_specific=true` + `target_os="tvos"` в `gn gen`).
 
 ## Что работает, а что — нет
 
@@ -169,11 +192,18 @@ MTS предпочитает H.265 в offer.
 
 ## CI
 
-`.github/workflows/ci.yml`:
+`.github/workflows/ci.yml` (репозиторий `Pomkogai/fogplay-tvos`, все джобы зелёные):
 
-* `swift test --parallel` на macOS и на Linux (ядро + тесты — два независимых компилятора);
-* сборка tvOS-приложения: `brew install xcodegen` → `xcodegen generate` → `xcodebuild`
-  для `generic/platform=tvOS Simulator` без подписи.
+| Джоб | Что проверяет | Когда |
+|---|---|---|
+| `swift test (macOS)` | 68 тестов ядра | каждый push |
+| `swift test (Linux)` | те же тесты другим компилятором | каждый push |
+| `Build tvOS app` | сборка приложения с заглушкой | каждый push |
+| `Build tvOS app (real WebRTC)` | компиляция настоящего `WebRTCClient.swift` с xcframework | `workflow_dispatch` либо при изменении адаптера / спеки / CI |
+
+Джоб с реальным WebRTC условный намеренно: macOS-минуты на приватном репозитории
+ограничены (2000/мес, macOS считается ×10), а джоб тянет 66 МБ фреймворка. Запустить
+вручную: **Actions → CI → Run workflow**.
 
 ## Юридическое предупреждение
 
