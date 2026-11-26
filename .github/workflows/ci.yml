@@ -31,12 +31,18 @@ jobs:
       - name: Run core tests
         run: swift test --parallel
 
-  # Сборка tvOS-приложения: XcodeGen + xcodebuild для симулятора.
+  # Сборка tvOS-приложения: XcodeGen + xcodebuild.
   # GoogleWebRTC не подключён, поэтому компилируется заглушка RTC —
   # приложение должно собираться всегда.
+  #
+  # ВАЖНО: билд-джобы идут на macos-15-intel, а не на macos-latest (arm64):
+  # arm64-раннеры GitHub стабильно не выдаются по capacity (джоб висел
+  # в очереди 3+ часа и падал с «not acquired by Runner»), Intel получается
+  # за секунды. Целевая архитектура приложения от этого не меняется —
+  # xcodebuild всё равно собирает tvOS arm64, хост только компилирует.
   build-tvos-app:
     name: Build tvOS app
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -70,7 +76,7 @@ jobs:
   # спека XcodeGen или CI. Локально: см. README («Сборка с реальным WebRTC»).
   build-tvos-webrtc:
     name: Build tvOS app (real WebRTC) + IPA
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     if: >-
       github.event_name == 'workflow_dispatch' ||
       contains(github.event.head_commit.modified, 'tvos-app/FogPlayTV/Playback/WebRTCClient.swift') ||
