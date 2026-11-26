@@ -16,7 +16,8 @@ STOMP-сигналинг, WebRTC-конфигурация, форматы вво
   (два независимых компилятора, без сети и симулятора);
 * **tvOS-приложение собирается** `xcodebuild`'ом под `generic/platform=tvOS` без подписи;
 * сборка с **реальным GoogleWebRTC** (настоящий адаптер `WebRTCClient.swift`, не заглушка)
-  проверяется отдельным условным джобом — см. [CI](#ci) и [Сборка с реальным WebRTC](#сборка-с-реальным-webrtc).
+  идёт отдельным workflow — см. [CI](#ci) и [Сборка с реальным WebRTC](#сборка-с-реальным-webrtc);
+* из этой сборки **выпущен IPA** — см. [Готовый IPA](#готовый-ipa-и-его-установка).
 
 Машина разработки, на которой делался порт, — Windows (локальный Swift for Windows неработоспособен,
 WSL2 недоступен), поэтому вся проверка идёт через CI. **На реальном Apple TV порт не запускался** —
@@ -68,7 +69,9 @@ tvos-app/
   FogPlayTV/Playback/              WebRTCClient (#if canImport(WebRTC)), StubRTCClient, VideoSurface
   FogPlayTV/Input/                 GameControllerInput (GCController → wire-сообщения gamepad)
   FogPlayTV/tools/webrtc-spec.py   генератор project.webrtc.yml (вариант со фреймворком)
+  FogPlayTV/tools/verify_ipa.py    верификатор IPA: Mach-O, plist, встроенный WebRTC
 .github/workflows/ci.yml           swift test (macOS + Linux) + сборка tvOS-приложения
+.github/workflows/ipa.yml          сборка с реальным WebRTC + упаковка неподписанного IPA
 docs/PROTOCOL.md                   спецификация протокола (результат RE)
 ```
 
@@ -163,6 +166,64 @@ xcodebuild -project FogPlayTV.xcodeproj -scheme FogPlayTV \
 Альтернатива — своя сборка из исходников: `webrtc-sdk/webrtc-build`
 (`is_arch_specific=true` + `target_os="tvos"` в `gn gen`).
 
+## Готовый IPA и его установка
+
+IPA собирается workflow `.github/workflows/ipa.yml` (запускается вручную —
+**Actions → IPA → Run workflow** — либо сам по пуше, который трогает
+`tvos-app/**`, `Package.swift`, `Sources/**` или сам workflow).
+
+**Скачать:** [релиз v1.0](https://github.com/Pomkogai/fogplay-tvos/releases/tag/v1.0)
+→ `FogPlayTV-unsigned.ipa` (5.9 МБ). Прямая ссылка:
+`https://github.com/Pomkogai/fogplay-tvos/releases/download/v1.0/FogPlayTV-unsigned.ipa`
+(репозиторий приватный — нужно быть залогиненным в GitHub в браузере).
+Тот же файл лежит артефактом любого прогона workflow `IPA`, но артефакты
+живут 14 дней, релиз — постоянно.
+
+Проверить скачанное (Windows/macOS/Linux, только Python 3, ничего ставить не надо):
+
+```bash
+python3 tvos-app/tools/verify_ipa.py FogPlayTV-unsigned.ipa
+```
+
+Скрипт проверяет не «архив открылся», а то, от чего зависит установка:
+структуру `Payload/*.app`, `MH_MAGIC_64` + `CPU_TYPE_ARM64` + `MH_EXECUTE`,
+`LC_BUILD_VERSION platform=tvOS`, `MinimumOSVersion`, `UIDeviceFamily=[3]`,
+`rpath @executable_path/Frameworks`, встроенный `WebRTC.framework`
+(tvOS-слайс) и то, что в бинарнике есть символы `RTCPeerConnection` —
+то есть слинкован настоящий адаптер, а не заглушка. Последний прогон
+заканчивается строкой `ALL CHECKS PASSED`.
+
+### Установка на Apple TV
+
+IPA **неподписан** — в CI нет и не может быть сертификатов Apple. Чтобы
+поставить на Apple TV, подпишите его на своём Mac'е:
+
+**Через Xcode (проще всего, бесплатный Apple ID):**
+
+1. Подключите Apple TV тем же кабелем, что и для Xcode (или по сети).
+2. Xcode → **Window → Devices and Simulators** → выберите Apple TV.
+3. В разделе **Installed Apps** нажмите **«+»** → выберите `FogPlayTV-unsigned.ipa`.
+4. Xcode сам подпишет вашим личным сертификатом и установит.
+5. Бесплатный Apple ID даёт **7 дней** — потом приложение нужно переустановить.
+
+**Через Apple Configurator 2** (из App Store, бесплатно):
+
+1. Добавьте Apple TV в Configurator.
+2. Перетащите IPA на устройство — Configurator подпишет и установит.
+
+Платный Apple Developer аккаунт ($99/год) снимает ограничение в 7 дней и
+позволяет ставить ad-hoc/distribution сборкой.
+
+### Чего IPA не умеет пока
+
+* оплата (Tinkoff QR / подписка) — в порте нет;
+* капча (`mts-captcha/`) — сервер может её запросить, порт её не показывает;
+* tvOS-клавиатура как источник `unicode_input` — только текстовое поле;
+* кнопка `touchpad` (индекс 17) — GameController не отдаёт клик тачпада;
+* реконнект при обрыве сигналинга (Android делает это с generation-счётчиком
+  в `xe/j0.java`);
+* автоматический fallback H.265 → H.264, если сервер не отдаст H.265 в offer.
+
 ## Что работает, а что — нет
 
 **Работает (по коду Android-клиента, порт 1:1):**
@@ -192,18 +253,38 @@ xcodebuild -project FogPlayTV.xcodeproj -scheme FogPlayTV \
 
 ## CI
 
-`.github/workflows/ci.yml` (репозиторий `Pomkogai/fogplay-tvos`, все джобы зелёные):
+Два workflow в репозитории `Pomkogai/fogplay-tvos`, все джобы зелёные.
+
+**`.github/workflows/ci.yml`** — дёшево, каждый push:
 
 | Джоб | Что проверяет | Когда |
 |---|---|---|
 | `swift test (macOS)` | 68 тестов ядра | каждый push |
 | `swift test (Linux)` | те же тесты другим компилятором | каждый push |
-| `Build tvOS app` | сборка приложения с заглушкой | каждый push |
-| `Build tvOS app (real WebRTC)` | компиляция настоящего `WebRTCClient.swift` с xcframework | `workflow_dispatch` либо при изменении адаптера / спеки / CI |
+| `Build tvOS app` | сборка приложения с заглушкой RTC | каждый push |
 
-Джоб с реальным WebRTC условный намеренно: macOS-минуты на приватном репозитории
-ограничены (2000/мес, macOS считается ×10), а джоб тянет 66 МБ фреймворка. Запустить
-вручную: **Actions → CI → Run workflow**.
+**`.github/workflows/ipa.yml`** — сборка с реальным WebRTC и упаковка IPA:
+
+| Шаг | Что делает |
+|---|---|
+| Download GoogleWebRTC xcframework | тянет `webrtc-sdk/Specs` 150.7871.01 (66 МБ) |
+| Generate Xcode project with WebRTC | `webrtc-spec.py` + `xcodegen` |
+| Archive for tvOS (unsigned) | `xcodebuild archive`, Release, `CODE_SIGNING_ALLOWED=NO` |
+| Package unsigned IPA | `Payload/FogPlayTV.app` → zip |
+| Verify IPA contents | исполняемый файл, `Info.plist`, встроенный `WebRTC.framework`, `lipo`/`plutil` |
+| Upload IPA | артефакт `FogPlayTV-unsigned-ipa` (14 дней) |
+
+Запуск: **Actions → IPA → Run workflow** либо сам по пуше, который трогает
+`tvos-app/**`, `Package.swift`, `Sources/**` или сам `ipa.yml`. Триггер по `paths`,
+а не job-level `if: contains(...)` — условие внутри джоба молча уходило в
+`skipped` на пушах этого репозитория (`github.event.head_commit` не заполняется),
+из-за чего адаптер ни разу не компилировался.
+
+Сборка идёт на `macos-15-intel`, а не на `macos-latest` (arm64): arm64-раннеры
+GitHub не выдаются по capacity (джобы висели в очереди 3+ часа и падали с
+«not acquired by Runner»), Intel выдаётся за секунды и несёт Xcode 16.4.
+На результат это не влияет — `xcodebuild` всё равно собирает `arm64-apple-tvos17.0`,
+архитектура хоста только компилирует.
 
 ## Юридическое предупреждение
 
