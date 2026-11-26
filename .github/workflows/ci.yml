@@ -1,4 +1,4 @@
-name: CI
+﻿name: CI
 
 on:
   push:
@@ -66,88 +66,9 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             clean build
 
-  # Сборка с РЕАЛЬНЫМ GoogleWebRTC: проверяет компиляцию настоящего
-  # адаптера WebRTCClient.swift (в обычной сборке компилируется заглушка)
-  # И пакует неподписанный IPA как артефакт прогона.
-  # IPA ставится на Apple TV после подписи на Mac'е (Xcode / бесплатный
-  # Apple ID, 7 дней) — см. README («Установка IPA»).
-  # Джоб платный (macOS-минуты ×10 + 66 МБ xcframework), поэтому запускается
-  # только вручную (workflow_dispatch) или когда меняется сам адаптер,
-  # спека XcodeGen или CI. Локально: см. README («Сборка с реальным WebRTC»).
-  build-tvos-webrtc:
-    name: Build tvOS app (real WebRTC) + IPA
-    runs-on: macos-15-intel
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      contains(github.event.head_commit.modified, 'tvos-app/FogPlayTV/Playback/WebRTCClient.swift') ||
-      contains(github.event.head_commit.modified, 'tvos-app/FogPlayTV/Playback/VideoSurface.swift') ||
-      contains(github.event.head_commit.modified, 'tvos-app/project.yml') ||
-      contains(github.event.head_commit.modified, 'tvos-app/tools/webrtc-spec.py') ||
-      contains(github.event.head_commit.modified, '.github/workflows/ci.yml')
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      # webrtc-sdk/Specs 150.7871.01: xcframework со слайсами tvos-arm64 и
-      # tvos-arm64-simulator, MinimumOSVersion 17.0, модуль WebRTC.
-      - name: Download GoogleWebRTC xcframework
-        working-directory: tvos-app
-        run: |
-          mkdir -p Frameworks
-          curl -fL --retry 3 -o Frameworks/WebRTC.xcframework.zip \
-            https://github.com/webrtc-sdk/Specs/releases/download/150.7871.01/WebRTC.xcframework.zip
-          unzip -q Frameworks/WebRTC.xcframework.zip -d Frameworks
-          rm Frameworks/WebRTC.xcframework.zip
-          test -d Frameworks/WebRTC.xcframework/tvos-arm64
-
-      - name: Generate Xcode project with WebRTC
-        working-directory: tvos-app
-        run: |
-          python3 tools/webrtc-spec.py
-          xcodegen generate --spec project.webrtc.yml
-
-      # Архив без подписи: CODE_SIGNING_ALLOWED=NO отключает подпись целиком,
-      # поэтому provisioning profile не нужен. Release — для IPA.
-      - name: Archive for tvOS (unsigned)
-        working-directory: tvos-app
-        run: |
-          set -o pipefail
-          rm -rf build/FogPlayTV.xcarchive
-          xcodebuild archive \
-            -project FogPlayTV.xcodeproj \
-            -scheme FogPlayTV \
-            -destination 'generic/platform=tvOS' \
-            -configuration Release \
-            -archivePath build/FogPlayTV.xcarchive \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
-
-      # IPA — это zip с папкой Payload внутри (Payload/<App>.app).
-      # Неподписанный IPA не ставится напрямую: его подписывают локально
-      # (Xcode Devices / Apple Configurator / codesign + provisioning profile).
-      - name: Package unsigned IPA
-        working-directory: tvos-app
-        run: |
-          set -o pipefail
-          APP="build/FogPlayTV.xcarchive/Products/Applications/FogPlayTV.app"
-          if [ ! -d "$APP" ]; then
-            echo "::error::$APP not found - archive is empty (SKIP_INSTALL?)"
-            exit 1
-          fi
-          rm -rf build/Payload build/FogPlayTV-unsigned.ipa
-          mkdir -p build/Payload
-          cp -R "$APP" build/Payload/
-          (cd build && zip -qry FogPlayTV-unsigned.ipa Payload)
-          ls -lh build/FogPlayTV-unsigned.ipa
-          unzip -l build/FogPlayTV-unsigned.ipa | sed -n '1,8p'
-
-      - name: Upload IPA
-        uses: actions/upload-artifact@v4
-        with:
-          name: FogPlayTV-unsigned-ipa
-          path: tvos-app/build/FogPlayTV-unsigned.ipa
-          if-no-files-found: error
-          retention-days: 14
+# Сборка с реальным GoogleWebRTC и упаковка IPA вынесены в отдельный
+# workflow .github/workflows/ipa.yml: job-level условие
+# `contains(github.event.head_commit.modified, ...)` здесь не срабатывало
+# (джоб уходил в conclusion: skipped, а не queued — из-за этого адаптер
+# WebRTCClient.swift ни разу не компилировался), а триггер по `paths`
+# считает сам GitHub и так не ломается.
