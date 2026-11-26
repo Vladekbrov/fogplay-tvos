@@ -5,9 +5,13 @@ Package.resolved
 
 # Xcode / XcodeGen
 *.xcodeproj
+project.webrtc.yml
 xcuserdata/
 DerivedData/
 build/
+
+# GoogleWebRTC xcframework (скачивается, не коммитится — 66 МБ)
+tvos-app/Frameworks/
 
 # macOS
 .DS_Store

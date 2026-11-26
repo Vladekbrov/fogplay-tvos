@@ -1,5 +1,6 @@
 #if canImport(WebRTC)
 import Foundation
+import UIKit
 import WebRTC
 import FogPlayCore
 
@@ -11,9 +12,13 @@ import FogPlayCore
 /// и отправляет `answer`/`ice_candidate` по STOMP. Адаптер только отдаёт SDP
 /// и кандидатов наружу, не зная о сигналинге.
 ///
-/// ВАЖНО: файл компилируется только при подключённом xcframework GoogleWebRTC
-/// (см. README). Подписи делегатов соответствуют публичному API GoogleWebRTC;
-/// при другой версии фреймворка могут потребоваться правки имён методов.
+/// Сигнатуры делегатов сверены с ObjC-заголовками GoogleWebRTC
+/// (`RTCPeerConnection.h`, `RTCDataChannel.h`, `RTCMTLVideoView.h`) и с
+/// реальным Swift-кодом, который компилируется против той же сборки
+/// (livekit/client-sdk-swift): clang-импортёр убирает «лишние» слова из
+/// селекторов, поэтому `didChangeIceConnectionState:` приходит как
+/// `peerConnection(_:didChange:)`, а `didGenerateIceCandidate:` — как
+/// `peerConnection(_:didGenerate:)`.
 public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRenderTarget {
 
     public weak var delegate: RTCClientDelegate?
@@ -35,6 +40,8 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
 
     public func configure(iceServers: [IceServer], iceTransportPolicy: IceTransportPolicy) {
         let configuration = RTCConfiguration()
+        // RTCIceServer: initWithURLStrings:username:credential: →
+        // Swift init(urlStrings:username:credential:).
         configuration.iceServers = iceServers.map { server in
             RTCIceServer(
                 urlStrings: server.urls,
@@ -45,6 +52,8 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
         configuration.iceTransportPolicy = (iceTransportPolicy == .relay) ? .relay : .all
         configuration.sdpSemantics = .unifiedPlan
 
+        // peerConnectionWithConfiguration:constraints:delegate: →
+        // peerConnection(with:constraints:delegate:).
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         peerConnection = factory.peerConnection(with: configuration,
                                                 constraints: constraints,
@@ -62,25 +71,25 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
                 return
             }
             self.remoteDescriptionSet = true
-            // Кандидаты, пришедшие раньше offer, применяем теперь.
+            // Кандидаты, пришедшие раньше offer, применяем сейчас.
             let buffered = self.pendingCandidates
             self.pendingCandidates.removeAll()
             for candidate in buffered {
-                self.peerConnection?.add(candidate)
+                self.peerConnection?.add(candidate) { _ in }
             }
             self.createAnswer()
         }
     }
 
     public func addRemoteCandidate(_ candidate: RemoteIceCandidate) {
-        guard let iceCandidate = RTCIceCandidate(
+        let iceCandidate = RTCIceCandidate(
             sdp: candidate.sdp,
             sdpMLineIndex: Int32(candidate.sdpMLineIndex),
-            sdpMid: candidate.sdpMid
-        ) else { return }
+            sdpMid: candidate.sdpMid ?? ""
+        )
 
         if remoteDescriptionSet {
-            peerConnection?.add(iceCandidate)
+            peerConnection?.add(iceCandidate) { _ in }
         } else {
             pendingCandidates.append(iceCandidate)
         }
@@ -123,6 +132,7 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
 
     private func createAnswer() {
         guard let peerConnection = peerConnection else { return }
+        // answerForConstraints:completionHandler: → answer(for:completionHandler:).
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         peerConnection.answer(for: constraints) { [weak self] sdp, error in
             guard let self = self else { return }
@@ -148,9 +158,25 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
 
 extension WebRTCClient: RTCPeerConnectionDelegate {
 
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didChange state: RTCIceConnectionState) {
+    // Обязательные методы протокола (RTCPeerConnection.h). Те, что не нужны
+    // для стриминга, оставлены пустыми: они должны быть реализованы, иначе
+    // класс не соответствует протоколу.
+
+    public func peerConnection(_ peerConnection: RTCPeerConnection,
+                               didChange stateChanged: RTCSignalingState) {}
+
+    public func peerConnection(_ peerConnection: RTCPeerConnection,
+                               didAdd stream: RTCMediaStream) {}
+
+    public func peerConnection(_ peerConnection: RTCPeerConnection,
+                               didRemove stream: RTCMediaStream) {}
+
+    public func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
+
+    public func peerConnection(_ peerConnection: RTCPeerConnection,
+                               didChange newState: RTCIceConnectionState) {
         DispatchQueue.main.async {
-            switch state {
+            switch newState {
             case .connected, .completed:
                 self.delegate?.rtcClient(self, didChangeState: .connected)
             case .disconnected:
@@ -168,6 +194,9 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
     }
 
     public func peerConnection(_ peerConnection: RTCPeerConnection,
+                               didChange newState: RTCIceGatheringState) {}
+
+    public func peerConnection(_ peerConnection: RTCPeerConnection,
                                didGenerate candidate: RTCIceCandidate) {
         DispatchQueue.main.async {
             self.delegate?.rtcClient(self, didGenerateLocalCandidate: RemoteIceCandidate(
@@ -178,12 +207,17 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
         }
     }
 
+    public func peerConnection(_ peerConnection: RTCPeerConnection,
+                               didRemove candidates: [RTCIceCandidate]) {}
+
     /// Сервер открывает data channel для ввода (`lh/z.java`).
     public func peerConnection(_ peerConnection: RTCPeerConnection,
                                didOpen dataChannel: RTCDataChannel) {
         self.dataChannel = dataChannel
         dataChannel.delegate = self
     }
+
+    // MARK: - Необязательные методы протокола
 
     /// Unified Plan: входящее видео приходит как rtpReceiver.
     public func peerConnection(_ peerConnection: RTCPeerConnection,
@@ -195,10 +229,6 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
             track.add(view)
         }
     }
-
-    // Остальные методы RTCPeerConnectionDelegate в этой версии не нужны;
-    // при необходимости (change-сигналинг, ICE gathering state) добавляются
-    // как no-op — реализация протокола остаётся полной.
 }
 
 // MARK: - RTCDataChannelDelegate
