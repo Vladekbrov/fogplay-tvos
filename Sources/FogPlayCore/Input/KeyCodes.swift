@@ -82,8 +82,11 @@ public enum KeyboardCode {
             if let shifted = punctuation[character] {
                 return shifted
             }
-            if let unshifted = punctuation[shiftedEquivalent(character)] {
-                return unshifted
+            // Символ набирается с Shift ("!" → "1", "{" → "["): отдаём код
+            // базовой клавиши — рекурсия упирается в букву/цифру/пунктуацию.
+            let equivalent = shiftedEquivalent(character)
+            if equivalent != character {
+                return code(for: equivalent)
             }
         }
         return nil

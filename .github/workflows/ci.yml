@@ -35,7 +35,7 @@ jobs:
   # GoogleWebRTC не подключён, поэтому компилируется заглушка RTC —
   # приложение должно собираться всегда.
   build-tvos-app:
-    name: Build tvOS app (simulator)
+    name: Build tvOS app
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,12 +47,12 @@ jobs:
         run: xcodegen generate
         working-directory: tvos-app
 
-      - name: Build for tvOS Simulator
+      - name: Build for tvOS
         working-directory: tvos-app
         run: |
           xcodebuild -project FogPlayTV.xcodeproj \
             -scheme FogPlayTV \
-            -destination 'generic/platform=tvOS Simulator' \
+            -destination 'generic/platform=tvOS' \
             -configuration Debug \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \

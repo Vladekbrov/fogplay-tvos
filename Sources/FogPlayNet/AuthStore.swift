@@ -53,6 +53,9 @@ public final class AuthStore {
     ) {
         self.appId = "tvos:" + bundleId
         self.deviceName = deviceName
+        // Swift не разрешает вызывать методы экземпляра до инициализации всех
+        // stored-свойств: задаём deviceId заранее, затем читаем/пишем Keychain.
+        self.deviceId = ""
 
         if let stored = read(Key.deviceId), !stored.isEmpty {
             self.deviceId = stored
@@ -60,8 +63,8 @@ public final class AuthStore {
             let generated = UUID().uuidString
                 .replacingOccurrences(of: "-", with: "")
                 .lowercased()
-            write(Key.deviceId, value: generated)
             self.deviceId = generated
+            write(Key.deviceId, value: generated)
         }
     }
 

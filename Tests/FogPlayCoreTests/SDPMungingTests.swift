@@ -38,15 +38,17 @@ final class SDPMungingTests: XCTestCase {
         XCTAssertEqual(lines.filter { $0.hasPrefix("a=rtpmap:35 ") }.count, 1)
     }
 
-    func testRemoveCodecDropsPayloadTypesFromAudio() {
-        let munged = SDPMunging.removeCodec(sdp, "ISAC")
+    func testPreferCodecInAudioMovesPayloadTypesToFront() {
+        // lh/v.java:91 — m(sdp, "ISAC", true): флаг выбирает секцию audio,
+        // операция — поднять PT кодека в начало m-line (не удалить).
+        let munged = SDPMunging.preferCodec(sdp, "ISAC", audio: true)
         let audioLine = munged.components(separatedBy: "\r\n").first { $0.hasPrefix("m=audio ") }
-        XCTAssertEqual(audioLine, "m=audio 9 UDP/TLS/RTP/SAVPF 111")
+        XCTAssertEqual(audioLine, "m=audio 9 UDP/TLS/RTP/SAVPF 103 104 111")
     }
 
     func testUnknownCodecLeavesSDPUntouched() {
         XCTAssertEqual(SDPMunging.preferCodec(sdp, "AV1"), sdp)
-        XCTAssertEqual(SDPMunging.removeCodec(sdp, "AV1"), sdp)
+        XCTAssertEqual(SDPMunging.preferCodec(sdp, "AV1", audio: true), sdp)
     }
 
     func testMissingMediaLineLeavesSDPUntouched() {

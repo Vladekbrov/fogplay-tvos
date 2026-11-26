@@ -47,7 +47,7 @@ Sources/FogPlayCore/
   JSON.swift                       упорядоченный JSON (сериализатор + парсер); Double как в Java ("0.0")
   Signaling/StompFrame.swift       кадр, кодек, инкрементальный парсер + heartbeat'ы
   Signaling/SignalingMessages.swift init_webrtc / enabled / answer / ice_candidate, разбор init / offer / candidate / connection_info
-  Media/SDPMunging.swift           preferCodec (H265 → в начало m=video), removeCodec (ISAC), stripExtmap(5)
+  Media/SDPMunging.swift           preferCodec (H265 → m=video, ISAC → m=audio), stripExtmap(5)
   Input/GamepadWire.swift          18 кнопок + 4 оси + триггеры, wire-формат gamepad
   Input/InputMessages.swift        keydown/keyup, mouse*, unicode_input (base64 UTF-16LE), разбор ping/stats/...
   Input/KeyCodes.swift             DOM-коды клавиш, KeyPress.from(character:)

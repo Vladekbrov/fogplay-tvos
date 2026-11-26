@@ -2,26 +2,23 @@ import Foundation
 
 /// Модификация SDP — точный порт `lh/z.java:m()` (метод `PCRTCClient`).
 ///
-/// Android-клиент:
-///  * при ответе вызывает `m(sdp, "ISAC", true)` — удалить ISAC из `m=audio`
-///    (флаг `q` в `lh/z.java`, в декомпилированном коде никогда не выставляется
-///    в `true`, поэтому по умолчанию выключено);
-///  * затем `m(sdp, "H265", false)` — поднять payload-type'ы H265 в начало
-///    `m=video`, чтобы сервер предпочёл H265;
+/// Android-клиент (`lh/v.java:91-94`):
+///  * `m(sdp, "ISAC", true)` — булев флаг выбирает **секцию**: `true` = `m=audio`,
+///    `false` = `m=video` (не «удалить»!);
+///  * сама операция всегда одна — **поднять** payload-type'ы кодека в начало
+///    m-line (`arrayList3 = head + codec + rest`, `lh/z.java:257-262`);
+///  * затем `m(sdp, "H265", false)` — H265 в начало `m=video`;
 ///  * при отправке answer вырезает строки `a=extmap:5` (`lh/v.java`, case 10).
 ///
 /// Разделитель строк — строго `\r\n`, как в Java-реализации.
 public enum SDPMunging {
 
-    /// Переносит payload-type'ы кодека `codec` в начало m-line раздела `video`.
-    /// Если кодек не найден или m-line отсутствует — SDP возвращается без изменений.
-    public static func preferCodec(_ sdp: String, _ codec: String) -> String {
-        munge(sdp, codec: codec, audio: false)
-    }
-
-    /// Удаляет payload-type'ы кодека `codec` из m-line раздела `audio`.
-    public static func removeCodec(_ sdp: String, _ codec: String) -> String {
-        munge(sdp, codec: codec, audio: true)
+    /// Порт `lh/z.java:m(str, codec, z10)`: поднимает payload-type'ы кодека
+    /// `codec` в начало m-line раздела `audio` (`audio: true`) или `video`
+    /// (`audio: false`, по умолчанию). Если кодек не найден или m-line
+    /// отсутствует — SDP возвращается без изменений.
+    public static func preferCodec(_ sdp: String, _ codec: String, audio: Bool = false) -> String {
+        munge(sdp, codec: codec, audio: audio)
     }
 
     /// Удаляет строки, начинающиеся с `a=extmap:{id}` (исправление совместимости

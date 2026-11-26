@@ -287,7 +287,8 @@ extension RemotePlaySession: RTCClientDelegate {
         // Мангнг SDP ответа — точный порт lh/v.java (case 2) и lh/z.java:m().
         var munged = sdp
         if options.removeISAC {
-            munged = SDPMunging.removeCodec(munged, "ISAC")
+            // lh/v.java:91 — m(sdp, "ISAC", true): поднять ISAC в начало m=audio.
+            munged = SDPMunging.preferCodec(munged, "ISAC", audio: true)
         }
         if !options.preferredVideoCodec.isEmpty {
             munged = SDPMunging.preferCodec(munged, options.preferredVideoCodec)

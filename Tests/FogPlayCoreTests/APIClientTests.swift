@@ -30,6 +30,27 @@ final class APIClientTests: XCTestCase {
         client = APIClient(transport: transport, tokenProvider: { "secret-token" })
     }
 
+    // MARK: - Хелперы (платформенные различия Foundation)
+
+    /// Linux `URL.path` отбрасывает завершающий «/», Darwin — сохраняет.
+    /// На «провод» влияет только абсолютный URL (его и проверяем отдельно),
+    /// поэтому здесь сравниваем нормализованный путь.
+    private func normalizedPath(_ url: URL) -> String {
+        url.path.hasSuffix("/") ? String(url.path.dropLast()) : url.path
+    }
+
+    /// Linux `URLComponents.queryItems` может вернуть значение в
+    /// percent-кодировке («Siri%20Remote»), Darwin — декодированным.
+    private func queryString(_ url: URL) -> [String] {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        return items.map { item in
+            let value = (item.value ?? "")
+                .replacingOccurrences(of: "+", with: " ")
+                .removingPercentEncoding ?? (item.value ?? "")
+            return "\(item.name)=\(value)"
+        }
+    }
+
     // MARK: - Авторизация
 
     func testSubmitPhoneRequest() async throws {
@@ -61,7 +82,7 @@ final class APIClientTests: XCTestCase {
             code: "1234", deviceId: "dev1", deviceName: "Apple-TV", appId: "tvos:ru.mts.fogplay"
         ))
 
-        XCTAssertEqual(transport.requests[0].url.path, "/api/login/mts-otp/")
+        XCTAssertEqual(normalizedPath(transport.requests[0].url), "/api/login/mts-otp")
         let body = try JSONParser.parse(String(data: transport.requests[0].body!, encoding: .utf8)!)
         XCTAssertEqual(body["code"]?.stringValue, "1234")
         XCTAssertEqual(body["deviceName"]?.stringValue, "Apple-TV")
@@ -88,7 +109,7 @@ final class APIClientTests: XCTestCase {
         let games = try await client.games(search: "cyber", page: 2, gamepad: true)
 
         let url = transport.requests[0].url
-        XCTAssertEqual(url.path, "/api/content/games/")
+        XCTAssertEqual(normalizedPath(url), "/api/content/games")
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
         let values = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value) })
         XCTAssertEqual(values["search"], "cyber")
@@ -113,8 +134,7 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(request.method, .post)
         XCTAssertEqual(request.headers["Authorization"], "Basic c2VjcmV0LXRva2Vu")
 
-        let query = (URLComponents(url: request.url, resolvingAgainstBaseURL: false)!.queryItems ?? [])
-            .map { "\($0.name)=\($0.value ?? "")" }
+        let query = queryString(request.url)
         XCTAssertEqual(query.prefix(8), [
             "computerId=7", "tariffId=3", "app=tvos:ru.mts.fogplay", "version=1.0.0",
             "device_manufacturer=Apple", "device_brand=Apple", "device_model=AppleTV14,1", "is_tv=1"
