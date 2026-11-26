@@ -61,12 +61,15 @@ jobs:
             clean build
 
   # Сборка с РЕАЛЬНЫМ GoogleWebRTC: проверяет компиляцию настоящего
-  # адаптера WebRTCClient.swift (в обычной сборке компилируется заглушка).
+  # адаптера WebRTCClient.swift (в обычной сборке компилируется заглушка)
+  # И пакует неподписанный IPA как артефакт прогона.
+  # IPA ставится на Apple TV после подписи на Mac'е (Xcode / бесплатный
+  # Apple ID, 7 дней) — см. README («Установка IPA»).
   # Джоб платный (macOS-минуты ×10 + 66 МБ xcframework), поэтому запускается
   # только вручную (workflow_dispatch) или когда меняется сам адаптер,
   # спека XcodeGen или CI. Локально: см. README («Сборка с реальным WebRTC»).
   build-tvos-webrtc:
-    name: Build tvOS app (real WebRTC)
+    name: Build tvOS app (real WebRTC) + IPA
     runs-on: macos-latest
     if: >-
       github.event_name == 'workflow_dispatch' ||
@@ -99,15 +102,46 @@ jobs:
           python3 tools/webrtc-spec.py
           xcodegen generate --spec project.webrtc.yml
 
-      - name: Build for tvOS
+      # Архив без подписи: CODE_SIGNING_ALLOWED=NO отключает подпись целиком,
+      # поэтому provisioning profile не нужен. Release — для IPA.
+      - name: Archive for tvOS (unsigned)
         working-directory: tvos-app
         run: |
-          xcodebuild -project FogPlayTV.xcodeproj \
+          set -o pipefail
+          rm -rf build/FogPlayTV.xcarchive
+          xcodebuild archive \
+            -project FogPlayTV.xcodeproj \
             -scheme FogPlayTV \
             -destination 'generic/platform=tvOS' \
-            -configuration Debug \
-            -derivedDataPath build/DerivedData \
+            -configuration Release \
+            -archivePath build/FogPlayTV.xcarchive \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            clean build
+            CODE_SIGN_IDENTITY=""
+
+      # IPA — это zip с папкой Payload внутри (Payload/<App>.app).
+      # Неподписанный IPA не ставится напрямую: его подписывают локально
+      # (Xcode Devices / Apple Configurator / codesign + provisioning profile).
+      - name: Package unsigned IPA
+        working-directory: tvos-app
+        run: |
+          set -o pipefail
+          APP="build/FogPlayTV.xcarchive/Products/Applications/FogPlayTV.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::$APP not found - archive is empty (SKIP_INSTALL?)"
+            exit 1
+          fi
+          rm -rf build/Payload build/FogPlayTV-unsigned.ipa
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          (cd build && zip -qry FogPlayTV-unsigned.ipa Payload)
+          ls -lh build/FogPlayTV-unsigned.ipa
+          unzip -l build/FogPlayTV-unsigned.ipa | sed -n '1,8p'
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: FogPlayTV-unsigned-ipa
+          path: tvos-app/build/FogPlayTV-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
