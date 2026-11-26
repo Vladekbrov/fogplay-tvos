@@ -3,7 +3,7 @@ options:
   bundleIdPrefix: ru.mts
   createIntermediateGroups: true
   deploymentTarget:
-    tvOS: "16.0"
+    tvOS: "17.0"
   developmentLanguage: ru
 
 packages:
@@ -14,7 +14,7 @@ targets:
   FogPlayTV:
     type: application
     platform: tvOS
-    deploymentTarget: "16.0"
+    deploymentTarget: "17.0"
     sources:
       - path: FogPlayTV
         excludes:

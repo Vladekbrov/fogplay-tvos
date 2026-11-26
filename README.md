@@ -28,7 +28,7 @@ SwiftPM-пакет `FogPlay` из трёх слоёв:
 |---|---|---|---|
 | **`FogPlayCore`** | Весь протокол: STOMP-кадры и парсер, сообщения сигналинга, SDP-мунгнг, wire-форматы ввода, стейт-машина сессии `RemotePlaySession`, модели и клиент REST API | только `Foundation` | везде, включая Linux (CI) |
 | **`FogPlayNet`** | Транспорт: `URLSessionTransport`, `AuthStore` (Keychain), `StompWebSocketClient` (WebSocket + heartbeat'ы) | `FogPlayCore` + Apple-платформы | tvOS/iOS/macOS |
-| **`tvos-app`** | SwiftUI-приложение: логин, каталог, экран стрима, ввод с GCController, WebRTC-адаптер | `FogPlayCore` + `FogPlayNet` + SwiftUI | tvOS 16+ |
+| **`tvos-app`** | SwiftUI-приложение: логин, каталог, экран стрима, ввод с GCController, WebRTC-адаптер | `FogPlayCore` + `FogPlayNet` + SwiftUI | tvOS 17+ |
 
 Ключевое решение: **вся логика протокола изолирована от платформы** (`FogPlayCore` не знает
 ни о URLSession, ни о WebRTC, ни о UIKit). Поэтому:
@@ -60,7 +60,7 @@ Sources/FogPlayNet/
   StompWebSocketClient.swift       URLSessionWebSocketTask + StompFrameParser + heartbeats
 Tests/FogPlayCoreTests/            7 файлов: JSON, STOMP, сигналинг, SDP, ввод, хендшейк (фейки), API
 tvos-app/
-  project.yml                      XcodeGen: tvOS 16, локальный пакет FogPlay
+  project.yml                      XcodeGen: tvOS 17, локальный пакет FogPlay
   FogPlayTV/App/                   @main, RootView, SessionController (авторизация/каталог/сессия/ввод)
   FogPlayTV/Views/                 LoginView, CatalogView, StreamView
   FogPlayTV/Playback/              WebRTCClient (#if canImport(WebRTC)), StubRTCClient, VideoSurface

@@ -81,7 +81,6 @@ public final class SessionController: ObservableObject {
         self.rtcFactory = rtcFactory
         self.log = log
         self.input = GameControllerInput()
-        super.init()
 
         input.sender = self
         if auth.isAuthorized {

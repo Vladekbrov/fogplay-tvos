@@ -8,7 +8,14 @@ import FogPlayCore
 /// GameController отдаёт значения опросом (аналог Android-цикла
 /// `Choreographer`/`onInputEvent`), поэтому опрашиваем состояние 60 раз в
 /// секунду и отправляем только изменения.
-@MainActor
+///
+/// Класс намеренно **не** помечен `@MainActor`: `SessionController` держит его
+/// свойством, сам не изолирован (его делегатные методы реализуют nonisolated
+/// протокол `RemotePlaySessionDelegate`), а `@MainActor`-init вызывается из
+/// неизованного контекста. Конфайнмент к главной очереди держится по
+/// конструкции: `init`/`start`/`stop` зовутся с UI, `Timer` висит на
+/// `RunLoop.main`, уведомления `GCController` постятся на главной очереди, а
+/// `@Published`-мутации происходят внутри `Task { @MainActor in }`.
 public final class GameControllerInput: ObservableObject {
 
     public weak var sender: GamepadSender?
@@ -40,7 +47,8 @@ public final class GameControllerInput: ObservableObject {
     public func start() {
         stop()
         refreshControllers()
-        GCController.startWirelessControllerDiscovery { [weak self] _ in
+        // completionHandler у startWirelessControllerDiscovery без параметров.
+        GCController.startWirelessControllerDiscovery { [weak self] in
             Task { @MainActor in
                 self?.refreshControllers()
             }

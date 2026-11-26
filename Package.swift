@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "FogPlay",
     platforms: [
-        .tvOS(.v16), .iOS(.v16), .macOS(.v13)
+        .tvOS(.v17), .iOS(.v16), .macOS(.v13)
     ],
     products: [
         .library(name: "FogPlayCore", targets: ["FogPlayCore"]),
