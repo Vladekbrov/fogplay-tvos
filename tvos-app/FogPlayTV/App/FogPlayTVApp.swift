@@ -1,4 +1,5 @@
 import SwiftUI
+import FogPlayCore
 
 @main
 struct FogPlayTVApp: App {

@@ -1,4 +1,5 @@
 import SwiftUI
+import FogPlayCore
 
 /// Каталог игр (`GET /api/content/games/`).
 struct CatalogView: View {

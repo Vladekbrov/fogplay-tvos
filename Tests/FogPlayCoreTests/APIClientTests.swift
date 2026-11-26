@@ -140,7 +140,9 @@ final class APIClientTests: XCTestCase {
             "device_manufacturer=Apple", "device_brand=Apple", "device_model=AppleTV14,1", "is_tv=1"
         ])
         XCTAssertTrue(query.contains("gameId=99"))
-        XCTAssertTrue(query.contains("gamepadType=gamepad"))
+        // Имя параметра на проводе — `gamepad_type` (CheckoutRetrofitService:
+        // @Query("gamepad_type") String str7), не `gamepadType`.
+        XCTAssertTrue(query.contains("gamepad_type=gamepad"))
         XCTAssertTrue(query.contains("gamepadModel=Siri Remote"))
         XCTAssertFalse(query.contains { $0.hasPrefix("steamacc=") }, "незаданные query не отправляются")
 
