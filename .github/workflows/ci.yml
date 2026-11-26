@@ -48,6 +48,7 @@ jobs:
         working-directory: tvos-app
 
       - name: Build for tvOS Simulator
+        working-directory: tvos-app
         run: |
           xcodebuild -project FogPlayTV.xcodeproj \
             -scheme FogPlayTV \

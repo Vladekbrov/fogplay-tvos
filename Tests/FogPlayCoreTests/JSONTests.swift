@@ -27,7 +27,7 @@ final class JSONTests: XCTestCase {
         XCTAssertEqual(parsed?["index"]?.intValue, 0)
         XCTAssertEqual(parsed?["isPS"]?.boolValue, false)
         XCTAssertEqual(parsed?["state"]?["buttons"]?.arrayValue?.count, 2)
-        XCTAssertEqual(parsed?["state"]?["axes"]?[1]?.doubleValue, -1.0)
+        XCTAssertEqual(parsed?["state"]?["axes"]?.arrayValue?[1].doubleValue, -1.0)
         XCTAssertEqual(parsed?.serialize(), text)
     }
 

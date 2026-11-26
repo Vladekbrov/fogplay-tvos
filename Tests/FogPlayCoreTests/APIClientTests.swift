@@ -1,6 +1,11 @@
 import XCTest
 @testable import FogPlayCore
 
+// На Linux URLResponse/HTTPURLResponse живут в FoundationNetworking.
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
 private final class FakeTransport: APITransport {
     private(set) var requests: [APIRequest] = []
     var responseBody: String = "{}"

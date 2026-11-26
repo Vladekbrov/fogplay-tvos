@@ -1,4 +1,5 @@
 import Foundation
+import FogPlayCore
 
 #if canImport(Darwin)
 import Security
@@ -102,7 +103,7 @@ public final class AuthStore {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
 
-        var item: CFTypeRep?
+        var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         guard status == errSecSuccess,
               let data = item as? Data,
