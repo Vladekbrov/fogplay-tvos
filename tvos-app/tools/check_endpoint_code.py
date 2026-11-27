@@ -34,6 +34,8 @@ REQUIRED_SYMBOLS = [
     ("computers(app:version:gameId:turnIp:page:)", "computers3app7version"),
     ("computerAuto(app:version:gameId:noCache:turnIp:)", "computerAuto3app7version"),
     ("config(app:)", "config3app"),
+    ("APIClient.applyIdentity (adds app/version to every request)", "applyIdentity"),
+    ("APIClientIdentity", "APIClientIdentity"),
 ]
 
 # Mangled substrings that MUST be gone (the buggy variant).

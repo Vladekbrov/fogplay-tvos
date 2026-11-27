@@ -87,7 +87,7 @@ public extension APIEndpoint {
 
     // `AppConfigService.clientConfig`: @GET("config/") с обязательным @Query("app").
     // Без `app` сервер отвечает 400 «Отсутствуют обязательные параметры».
-    static func config(app: String) -> APIEndpoint {
+    static func config(app: String? = nil) -> APIEndpoint {
         APIEndpoint(method: .get, path: "api/config/", query: [("app", app)], requiresAuth: true)
     }
 
@@ -126,7 +126,7 @@ public extension APIEndpoint {
     // `PackageInfo.versionName`). Без них сервер отдаёт 400
     // «Отсутствуют обязательные параметры: app, version».
     // `game_id` опционален (в Android приходит из GetComputersRequest).
-    static func computers(app: String, version: String, gameId: Int? = nil,
+    static func computers(app: String? = nil, version: String? = nil, gameId: Int? = nil,
                           turnIp: String? = nil, page: Int? = nil) -> APIEndpoint {
         var query: [(String, String?)] = [
             ("app", app),
@@ -141,7 +141,7 @@ public extension APIEndpoint {
     // `ComputersRetrofitService.getAutoCandidates`: @GET("api/content/computer-auto/")
     // с обязательными @Query("app"), @Query("version"), @Query("game_id")
     // и @Query("no_cache").
-    static func computerAuto(app: String, version: String, gameId: Int,
+    static func computerAuto(app: String? = nil, version: String? = nil, gameId: Int,
                              noCache: Int = 1, turnIp: String? = nil) -> APIEndpoint {
         var query: [(String, String?)] = [
             ("app", app),

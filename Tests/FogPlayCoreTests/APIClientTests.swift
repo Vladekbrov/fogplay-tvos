@@ -90,10 +90,12 @@ final class APIClientTests: XCTestCase {
                        "https://fogplay.mts.ru/api/login/mts-phone/")
     }
 
-    /// Контент с api-devices тоже не трогаем — там своих параметров нет.
-    func testIdentitySkipsApiDevicesHost() async throws {
+    /// Механизм не ограничен каталогом и компьютерами: identity добавляет
+    /// параметры и к «простым» эндпоинтам вроде stun-servers, у которых в
+    /// коде своего query нет вовсе.
+    func testIdentityCoversPlainContentEndpoints() async throws {
         client.identity = APIClientIdentity(app: "tvos:ru.mts.fogplay", version: "1.0")
-        transport.responseBody = "{}"
+        transport.responseBody = "[]"
         _ = try await client.stunServers()
 
         XCTAssertEqual(transport.requests[0].url.absoluteString,
