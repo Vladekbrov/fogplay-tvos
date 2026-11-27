@@ -92,7 +92,12 @@ public struct APIClient {
     ///
     /// Авторизация (`api/login/*`) намеренно исключена: Android шлёт туда
     /// только тело запроса, а лишние query не ожидаются.
-    func applyIdentity(to endpoint: APIEndpoint) -> APIEndpoint {
+    ///
+    /// public намеренно: внутренний метод в Release-сборке инлайнится в
+    /// `perform` и его символ исчезает из бинарника — а именно по этому
+    /// символу `check_endpoint_code.py` доказывает, что механизм попада
+    /// в IPA. Публичный символ выживает, как и у APIClientIdentity.
+    public func applyIdentity(to endpoint: APIEndpoint) -> APIEndpoint {
         guard let identity, endpoint.host == .fogplay,
               !endpoint.path.hasPrefix("api/login/") else { return endpoint }
         var query = endpoint.query
