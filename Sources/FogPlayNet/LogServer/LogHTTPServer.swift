@@ -20,8 +20,10 @@ public final class LogHTTPServer {
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "ru.mts.fogplay.tvos.logserver")
 
-    /// Случайный суффикс пути — «пароль» доступа к журналу.
-    public private(set) var accessPath: String = ""
+    /// Фиксированный путь журнала. По просьбе пользователя адрес предсказуемый
+    /// (не случайный): `http://<IP>:<port>/log` — один и тот же при каждом
+    /// запуске, его удобно набрать/сохранить в браузере.
+    public private(set) var accessPath: String = "/log"
     /// Порт, на котором завёлся сервер; 0 — не запущен.
     public private(set) var port: UInt16 = 0
     public private(set) var isRunning: Bool = false
@@ -41,9 +43,7 @@ public final class LogHTTPServer {
     /// Пробует порты по очереди; первый успешно забиндивленный выигрывает.
     public func start(preferredPorts: [UInt16] = [8080, 8081, 8082, 8088, 9090]) {
         stop()
-        accessPath = "/" + String(
-            UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(10)
-        )
+        // accessPath фиксирован ("/log") — адрес не меняется между запусками.
         for candidate in preferredPorts {
             if bind(port: candidate) {
                 port = candidate
@@ -100,8 +100,14 @@ public final class LogHTTPServer {
         // отвечаем с `Connection: close` — keep-alive не нужен.
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) {
             [weak self] data, _, _, error in
-            defer { connection.cancel() }
-            guard let self, let data, !data.isEmpty, error == nil else { return }
+            // ВАЖНО: закрываем соединение только ПОСЛЕ отправки ответа.
+            // Раньше стоял `defer { connection.cancel() }`, который срабатывал
+            // сразу после (асинхронного) вызова send — браузер получал
+            // закрытое соединение без ответа и страница не грузилась.
+            guard let self, let data, !data.isEmpty, error == nil else {
+                connection.cancel()
+                return
+            }
 
             let requestText = String(decoding: data, as: UTF8.self)
             let path = Self.requestPath(requestText) ?? "/"
@@ -114,7 +120,9 @@ public final class LogHTTPServer {
                 + "Connection: close\r\n\r\n"
             var payload = Data(head.utf8)
             payload.append(Data(body.utf8))
-            connection.send(content: payload, completion: .contentProcessed { _ in })
+            connection.send(content: payload, completion: .contentProcessed { _ in
+                connection.cancel()
+            })
         }
     }
 
