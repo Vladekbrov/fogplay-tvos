@@ -39,6 +39,22 @@ struct CatalogView: View {
                     Button("Выйти") { controller.logout() }
                 }
             }
+            .overlay(alignment: .bottom) { logFooter }
+        }
+    }
+
+    /// Адрес журнала для браузера — чтобы пользователь мог открыть лог
+    /// и диагностировать сбой (деньги списаны, а стрима нет) без Xcode.
+    @ViewBuilder
+    private var logFooter: some View {
+        if let url = controller.logURL {
+            Text("Журнал: \(url)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.ultraThickMaterial)
         }
     }
 

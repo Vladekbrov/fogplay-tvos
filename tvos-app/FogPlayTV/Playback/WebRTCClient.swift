@@ -39,6 +39,7 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
     // MARK: - RTCClient
 
     public func configure(iceServers: [IceServer], iceTransportPolicy: IceTransportPolicy) {
+        AppLogger.shared.info("rtc: configure (\(iceServers.count) ICE servers, policy=\(iceTransportPolicy == .relay ? "relay" : "all"))", category: LogCategory.rtc)
         let configuration = RTCConfiguration()
         // RTCIceServer: initWithURLStrings:username:credential: →
         // Swift init(urlStrings:username:credential:).
@@ -61,6 +62,7 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
     }
 
     public func setRemoteDescription(_ sdp: String) {
+        AppLogger.shared.info("rtc: setRemoteDescription (offer, \(sdp.count) chars)", category: LogCategory.rtc)
         guard let peerConnection = peerConnection else { return }
         // Сервер всегда присылает offer (`lh/c0.java`).
         let description = RTCSessionDescription(type: .offer, sdp: sdp)
@@ -71,6 +73,7 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
                 return
             }
             self.remoteDescriptionSet = true
+            AppLogger.shared.info("rtc: remote offer applied, creating answer", category: LogCategory.rtc)
             // Кандидаты, пришедшие раньше offer, применяем сейчас.
             let buffered = self.pendingCandidates
             self.pendingCandidates.removeAll()
@@ -100,7 +103,11 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
         // Ядро уже промангило SDP; здесь только применяем его как answer.
         let description = RTCSessionDescription(type: .answer, sdp: sdp)
         peerConnection.setLocalDescription(description) { [weak self] error in
-            if let error = error { self?.notify(error: error) }
+            if let error = error {
+                self?.notify(error: error)
+            } else {
+                AppLogger.shared.info("rtc: local answer applied", category: LogCategory.rtc)
+            }
         }
     }
 
@@ -110,6 +117,7 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
     }
 
     public func close() {
+        AppLogger.shared.info("rtc: close", category: LogCategory.rtc)
         dataChannel?.close()
         dataChannel = nil
         peerConnection?.close()
@@ -141,6 +149,7 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
                 return
             }
             guard let sdp = sdp else { return }
+            AppLogger.shared.info("rtc: answer created (\(sdp.sdp.count) chars)", category: LogCategory.rtc)
             DispatchQueue.main.async {
                 self.delegate?.rtcClient(self, didCreateLocalDescription: sdp.sdp)
             }
@@ -148,6 +157,7 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
     }
 
     private func notify(error: Error) {
+        AppLogger.shared.error("rtc error: \(error)", category: LogCategory.rtc)
         DispatchQueue.main.async {
             self.delegate?.rtcClient(self, didFailWithError: error)
         }
@@ -175,6 +185,7 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
 
     public func peerConnection(_ peerConnection: RTCPeerConnection,
                                didChange newState: RTCIceConnectionState) {
+        AppLogger.shared.debug("rtc: ICE state → \(newState)", category: LogCategory.rtc)
         DispatchQueue.main.async {
             switch newState {
             case .connected, .completed:
@@ -198,6 +209,7 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
 
     public func peerConnection(_ peerConnection: RTCPeerConnection,
                                didGenerate candidate: RTCIceCandidate) {
+        AppLogger.shared.debug("rtc: ICE candidate generated", category: LogCategory.rtc)
         DispatchQueue.main.async {
             self.delegate?.rtcClient(self, didGenerateLocalCandidate: RemoteIceCandidate(
                 sdp: candidate.sdp,
@@ -213,6 +225,7 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
     /// Сервер открывает data channel для ввода (`lh/z.java`).
     public func peerConnection(_ peerConnection: RTCPeerConnection,
                                didOpen dataChannel: RTCDataChannel) {
+        AppLogger.shared.info("rtc: data channel opened (label=\(dataChannel.label))", category: LogCategory.rtc)
         self.dataChannel = dataChannel
         dataChannel.delegate = self
     }
@@ -225,6 +238,7 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
                                streams: [RTCMediaStream]) {
         guard let track = rtpReceiver.track as? RTCVideoTrack else { return }
         remoteVideoTrack = track
+        AppLogger.shared.info("rtc: remote video track received, view attached=\(videoView != nil)", category: LogCategory.rtc)
         if let view = videoView {
             track.add(view)
         }

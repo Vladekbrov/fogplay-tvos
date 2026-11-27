@@ -56,6 +56,10 @@ public final class SessionController: ObservableObject {
     @Published public private(set) var selectedGame: FogplayGame?
     @Published public private(set) var isBusy: Bool = false
     @Published public private(set) var sessionState: RemotePlaySession.State = .idle
+    /// URL журнала для браузера (`http://<IP>:<port><path>`); `nil`, если
+    /// лог-сервер не поднялся. Показывается в UI, чтобы пользователь мог
+    /// открыть журнал и диагностировать сбой без Xcode и кабеля.
+    @Published public private(set) var logURL: String?
 
     // MARK: - Зависимости
 
@@ -74,7 +78,7 @@ public final class SessionController: ObservableObject {
         auth: AuthStore = AuthStore(),
         transport: APITransport = URLSessionTransport(),
         rtcFactory: @escaping () -> RTCClient = { StubRTCClient() },
-        log: @escaping (String) -> Void = { _ in }
+        log: @escaping (String) -> Void = { AppLogger.shared.log($0, level: .debug, category: LogCategory.signaling) }
     ) {
         self.auth = auth
         // Идентификация клиента: Android шлёт app/version/device_manufacturer
@@ -93,6 +97,12 @@ public final class SessionController: ObservableObject {
         self.rtcFactory = rtcFactory
         self.log = log
         self.input = GameControllerInput()
+
+        // Поднимаем локальный журнал (открывается в браузере по logURL) до
+        // любых сетевых вызовов, чтобы залогировать и каталог, и order/create.
+        LogHTTPServer.shared.start()
+        self.logURL = LogHTTPServer.shared.publicURL
+        AppLogger.shared.info("app: запуск, журнал по адресу \(logURL ?? "недоступен (IP не определён)")", category: LogCategory.app)
 
         input.sender = self
         if auth.isAuthorized {
@@ -202,6 +212,7 @@ public final class SessionController: ObservableObject {
     // MARK: - Сессия
 
     public func startStream(_ game: FogplayGame) {
+        AppLogger.shared.info("startStream: \"\(game.name)\" (id=\(game.id))", category: LogCategory.ui)
         selectedGame = game
         phase = .connecting
         errorText = nil
@@ -235,6 +246,8 @@ public final class SessionController: ObservableObject {
                     network: "wifi"
                 ))
 
+                AppLogger.shared.info("order/create OK: orderId=\(order.orderId.map { String($0) } ?? "nil") url=\(order.url ?? "nil") status=\(order.status.map { String($0) } ?? "nil") hasBooked=\(order.hasBooked.map { String($0) } ?? "nil") alreadyBooked=\(order.thisComputerAlreadyBooked.map { String($0) } ?? "nil") error=\(order.error ?? "nil") errorCode=\(order.errorCode ?? "nil") payError=\(order.payError ?? "nil") paymentURL=\(order.paymentURL ?? "nil")", category: LogCategory.session)
+
                 guard let sessionId = order.url, !sessionId.isEmpty else {
                     throw SessionError.failed(order.error ?? "сервер не вернул session id")
                 }
@@ -242,6 +255,7 @@ public final class SessionController: ObservableObject {
                 connectSignaling(sessionId: sessionId)
             } catch {
                 isBusy = false
+                AppLogger.shared.error("startStream failed → back to menu: \(describe(error))", category: LogCategory.session)
                 errorText = describe(error)
                 phase = .catalog
             }
@@ -261,6 +275,7 @@ public final class SessionController: ObservableObject {
     }
 
     private func connectSignaling(sessionId: String) {
+        AppLogger.shared.info("connectSignaling: sessionId=\(sessionId)", category: LogCategory.session)
         let client = rtcFactory()
         rtcClient = client
         (client as? DataChannelSink)?.onDataMessage = { [weak self] text in

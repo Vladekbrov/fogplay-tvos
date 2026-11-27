@@ -68,6 +68,12 @@ struct StreamView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 760)
             }
+
+            if let url = controller.logURL {
+                Text("Журнал: \(url)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(40)
         .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 30, style: .continuous))

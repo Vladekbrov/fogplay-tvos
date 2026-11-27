@@ -102,8 +102,32 @@ public final class RemotePlaySession {
     }
 
     public private(set) var state: State = .idle {
-        didSet { delegate?.remotePlaySession(self, didChangeState: state) }
+        didSet {
+            // Каждый переход стейт-машины идёт в журнал: путь
+            // idle→connecting→connected→negotiating→streaming показывает,
+            // на каком шаге сессия умирает (деньги списаны, стрима нет).
+            let failed = if case .failed = state { true } else { false }
+            AppLogger.shared.log("session → \(Self.describe(state))",
+                                 level: failed ? .error : .info,
+                                 category: LogCategory.session)
+            delegate?.remotePlaySession(self, didChangeState: state)
+        }
     }
+
+    /// Человекочитаемое описание состояния для журнала.
+    static func describe(_ state: State) -> String {
+        switch state {
+        case .idle: return "idle"
+        case .connecting: return "connecting (STOMP)"
+        case .connected: return "connected (STOMP)"
+        case .negotiating: return "negotiating (WebRTC)"
+        case .streaming: return "streaming"
+        case .disconnecting: return "disconnecting"
+        case .finished: return "finished"
+        case .failed(let reason): return "FAILED: \(reason)"
+        }
+    }
+
     public let options: Options
     public private(set) var clientHash: String
     public weak var delegate: RemotePlaySessionDelegate?
@@ -146,12 +170,16 @@ public final class RemotePlaySession {
 
     public func start() {
         guard state == .idle else { return }
+        AppLogger.shared.info(
+            "session start: sessionId=\(options.sessionId) clientHash=\(clientHash) serverTopic=\(serverTopic)",
+            category: LogCategory.session)
         state = .connecting
         stomp.connect()
     }
 
     public func disconnect() {
         guard state != .finished, state != .disconnecting else { return }
+        AppLogger.shared.info("session disconnect requested", category: LogCategory.session)
         state = .disconnecting
         rtc.close()
         stomp.disconnect()
@@ -180,7 +208,9 @@ public final class RemotePlaySession {
     // MARK: - Signaling
 
     private func sendClientMessage(_ message: ClientSignalingMessage) {
-        stomp.send(destination: serverTopic, body: message.wireString(), additionalHeaders: [
+        let wire = message.wireString()
+        AppLogger.shared.debug("→ signaling: \(wire)", category: LogCategory.signaling)
+        stomp.send(destination: serverTopic, body: wire, additionalHeaders: [
             StompHeader(name: "content-type", value: "application/json"),
             StompHeader(name: "client-hash", value: clientHash)
         ])
@@ -189,6 +219,7 @@ public final class RemotePlaySession {
     private func handleServerMessage(_ message: ServerSignalingMessage) {
         switch message {
         case .init_(let servers):
+            AppLogger.shared.info("← signaling: init (\(servers.count) ICE servers)", category: LogCategory.signaling)
             iceServers = servers
             rtc.configure(
                 iceServers: servers,
@@ -204,7 +235,11 @@ public final class RemotePlaySession {
             state = .negotiating
 
         case .offer(let type, let sdp):
-            guard type == "offer" else { return }
+            AppLogger.shared.info("← signaling: offer type=\(type) sdp=\(sdp.count) chars", category: LogCategory.signaling)
+            guard type == "offer" else {
+                AppLogger.shared.warning("offer: неожиданный type=\(type), игнорирую", category: LogCategory.signaling)
+                return
+            }
             remoteDescriptionSet = true
             rtc.setRemoteDescription(sdp)
             // Кандидаты, пришедшие раньше offer, применяем теперь
@@ -215,6 +250,7 @@ public final class RemotePlaySession {
             remoteCandidates.removeAll()
 
         case .candidate(let sdpMLineIndex, let candidate):
+            AppLogger.shared.debug("← signaling: candidate mLine=\(sdpMLineIndex) \(candidate)", category: LogCategory.signaling)
             let remote = RemoteIceCandidate(sdp: candidate, sdpMLineIndex: sdpMLineIndex, sdpMid: "")
             if remoteDescriptionSet {
                 rtc.addRemoteCandidate(remote)
@@ -223,10 +259,12 @@ public final class RemotePlaySession {
             }
 
         case .connectionInfo(let status):
+            AppLogger.shared.info("← signaling: connection_info: \(status)", category: LogCategory.signaling)
             delegate?.remotePlaySession(self, didReceiveInfo: status)
 
         case .unknown:
             // Android логирует "Unknown message type: <id>" и продолжает.
+            AppLogger.shared.warning("← signaling: неизвестное сообщение от сервера", category: LogCategory.signaling)
             break
         }
     }
@@ -236,6 +274,7 @@ public final class RemotePlaySession {
 
 extension RemotePlaySession: StompChannelDelegate {
     public func stompChannelDidConnect(_ channel: StompChannel) {
+        AppLogger.shared.info("signaling connected, subscribing \(clientTopic)", category: LogCategory.signaling)
         state = .connected
         // Android создаёт подписки до connect() и получает первый MESSAGE,
         // который и запускает `enabled`. Шлём сразу — и на первый кадр тоже
@@ -266,12 +305,14 @@ extension RemotePlaySession: StompChannelDelegate {
 
     public func stompChannel(_ channel: StompChannel, didDisconnectWithError error: Error?) {
         if state != .finished, state != .disconnecting {
+            AppLogger.shared.warning("signaling disconnected: \(error.map { "\($0)" } ?? "clean close")", category: LogCategory.signaling)
             fail(error.map { "\($0)" } ?? "STOMP disconnected")
         }
     }
 
     private func fail(_ reason: String) {
         guard state != .failed(reason), state != .finished else { return }
+        AppLogger.shared.error("session FAILED: \(reason)", category: LogCategory.session)
         state = .failed(reason)
         delegate?.remotePlaySession(self, didFailWithError: SessionError.failed(reason))
     }
@@ -283,6 +324,7 @@ extension RemotePlaySession: RTCClientDelegate {
     public func rtcClient(_ client: RTCClient, didCreateLocalDescription sdp: String) {
         guard !localDescriptionSent else { return }
         localDescriptionSent = true
+        AppLogger.shared.info("rtc: local answer created (\(sdp.count) chars SDP)", category: LogCategory.rtc)
 
         // Мангнг SDP ответа — точный порт lh/v.java (case 2) и lh/z.java:m().
         var munged = sdp
@@ -323,6 +365,7 @@ extension RemotePlaySession: RTCClientDelegate {
     }
 
     public func rtcClient(_ client: RTCClient, didChangeState newState: RTCConnectionState) {
+        AppLogger.shared.info("rtc: connection state → \(newState)", category: LogCategory.rtc)
         switch newState {
         case .failed:
             fail("Peer connection failed")
@@ -334,6 +377,7 @@ extension RemotePlaySession: RTCClientDelegate {
     }
 
     public func rtcClient(_ client: RTCClient, didFailWithError error: Error) {
+        AppLogger.shared.error("rtc error: \(error)", category: LogCategory.rtc)
         fail("RTC error: \(error)")
     }
 }

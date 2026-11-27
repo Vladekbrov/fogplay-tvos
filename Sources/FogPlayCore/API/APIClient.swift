@@ -116,6 +116,12 @@ public struct APIClient {
     // MARK: - Запрос
 
     /// Выполняет запрос и разбирает тело как JSON.
+    ///
+    /// Каждый запрос и ответ пишется в `AppLogger` (категория `http`):
+    /// когда после `order/create` деньги списаны, но стрим не начался,
+    /// журнал покажет точный статус и тело ответа сервера — без Xcode и
+    /// кабеля, прямо из браузера (`LogHTTPServer`). Заголовок
+    /// `Authorization` намеренно не логируется.
     @discardableResult
     public func perform(_ endpoint: APIEndpoint) async throws -> JSON {
         let endpoint = applyIdentity(to: endpoint)
@@ -129,24 +135,54 @@ public struct APIClient {
         let request = APIRequest(method: endpoint.method, url: endpoint.url(),
                                  headers: headers, body: endpoint.body)
 
+        AppLogger.shared.log("→ \(request.method.rawValue) \(request.url.absoluteString)",
+                             level: .debug, category: LogCategory.http)
+        if let body = request.body, let text = String(data: body, encoding: .utf8) {
+            AppLogger.shared.log("   request body: \(Self.preview(text))",
+                                 level: .debug, category: LogCategory.http)
+        }
+
         let (data, response): (Data, URLResponse)
         do {
             (data, response) = try await transport.data(for: request)
         } catch let error as APIError {
+            AppLogger.shared.error("✗ \(request.method.rawValue) \(request.url.path) transport: \(error)",
+                                   category: LogCategory.http)
             throw error
         } catch {
-            throw APIError.transport(String(describing: error))
+            let wrapped = APIError.transport(String(describing: error))
+            AppLogger.shared.error("✗ \(request.method.rawValue) \(request.url.path) transport: \(wrapped)",
+                                   category: LogCategory.http)
+            throw wrapped
         }
 
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            throw APIError.httpStatus(http.statusCode, body: String(data: data, encoding: .utf8) ?? "")
+            let body = String(data: data, encoding: .utf8) ?? ""
+            AppLogger.shared.error("✗ \(request.method.rawValue) \(request.url.path) HTTP \(statusCode) body: \(Self.preview(body))",
+                                   category: LogCategory.http)
+            throw APIError.httpStatus(http.statusCode, body: body)
         }
 
         do {
-            return try JSONParser.parse(data)
+            let json = try JSONParser.parse(data)
+            if let text = String(data: data, encoding: .utf8) {
+                AppLogger.shared.log("← \(request.method.rawValue) \(request.url.path) HTTP \(statusCode) body: \(Self.preview(text))",
+                                     level: .debug, category: LogCategory.http)
+            }
+            return json
         } catch {
+            AppLogger.shared.error("✗ \(request.method.rawValue) \(request.url.path) decode: \(error)",
+                                   category: LogCategory.http)
             throw APIError.decoding(String(describing: error))
         }
+    }
+
+    /// Обрезает тело запроса/ответа для журнала: полные JSON бывают по
+    /// сотням килобайт, а в кольцевой буфер нужна суть. `order/create`
+    /// помещается целиком — именно его ответ и диагностируем.
+    static func preview(_ text: String, limit: Int = 1200) -> String {
+        text.count <= limit ? text : String(text.prefix(limit)) + "… [обрезано \(text.count) символов]"
     }
 
     /// `"Basic " + base64(token)` — стандартный base64 с padding.
