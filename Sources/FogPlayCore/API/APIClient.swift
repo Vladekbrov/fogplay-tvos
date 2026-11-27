@@ -52,6 +52,17 @@ public struct APIClientIdentity {
         self.deviceManufacturer = deviceManufacturer
     }
 
+    /// Значение `app`, которое принимает сервер.
+    ///
+    /// Android шлёт `"android:" + packageName` = `"android:ru.mts.fogplay"`
+    /// (`rf/b.java` → `FogplayApiEnvironment`). Сервер сверяет `app` по
+    /// белому списку — проверено живыми запросами к `/api/content/games/`:
+    /// `android:ru.mts.fogplay` → 200, `tvos:ru.mts.fogplay(.tvos)` → 403,
+    /// `ru.mts.fogplay` без префикса → 403. На этом порт и падал на
+    /// устройстве: 403 Forbidden с пустым `message`. `version` и
+    /// `device_manufacturer` сервер не проверяет.
+    public static let serverAcceptedApp = "android:ru.mts.fogplay"
+
     /// Query-параметры, которые навешиваются на запросы к fogplay.mts.ru.
     public var query: [(String, String)] {
         [("app", app), ("version", version), ("device_manufacturer", deviceManufacturer)]
