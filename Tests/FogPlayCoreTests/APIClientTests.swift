@@ -30,6 +30,85 @@ final class APIClientTests: XCTestCase {
         client = APIClient(transport: transport, tokenProvider: { "secret-token" })
     }
 
+    // MARK: - Идентификация клиента (app/version)
+
+    /// Android шлёт `app`/`version`/`device_manufacturer` в каждый запрос к
+    /// fogplay.mts.ru (`FogplayApiEnvironment`). Без них сервер отвечает 400
+    /// «Отсутствуют обязательные параметры: app, version» — на этом падали
+    /// и каталог, и выбор компьютера. identity навешивает их автоматически,
+    /// поэтому забыть их в новом эндпоинте невозможно.
+    func testIdentityAddsAppVersionToEveryRequest() async throws {
+        client.identity = APIClientIdentity(app: "tvos:ru.mts.fogplay", version: "1.0")
+        transport.responseBody = "[{\"id\":1,\"name\":\"Game\",\"gamepad\":\"1\"}]"
+        _ = try await client.games()
+
+        let query = queryString(transport.requests[0].url)
+        XCTAssertEqual(query.prefix(3), [
+            "app=tvos:ru.mts.fogplay", "version=1.0", "device_manufacturer=Apple"
+        ])
+    }
+
+    func testIdentityCoversComputersAndOrderCreate() async throws {
+        client.identity = APIClientIdentity(app: "tvos:ru.mts.fogplay", version: "1.0")
+        transport.responseBody = "{\"computers\":[]}"
+        _ = try await client.computers()
+        transport.responseBody = "{\"orderId\":1,\"url\":\"s\"}"
+        _ = try await client.createOrder(CreateOrderRequest(
+            computerId: 1, tariffId: 1, app: "", version: "",
+            deviceManufacturer: "Apple", deviceBrand: "Apple", deviceModel: "m",
+            isTV: 1
+        ))
+
+        for request in transport.requests {
+            let names = Set(queryString(request.url).map { $0.split(separator: "=", maxSplits: 1).first.map(String.init) ?? "" })
+            XCTAssertTrue(names.contains("app"), "\(request.url) без app")
+            XCTAssertTrue(names.contains("version"), "\(request.url) без version")
+        }
+    }
+
+    /// Значения, заданные самим эндпоинтом, не перезаписываются identity.
+    func testIdentityDoesNotOverrideEndpointValues() async throws {
+        client.identity = APIClientIdentity(app: "tvos:ru.mts.fogplay", version: "1.0")
+        transport.responseBody = "{\"computers\":[]}"
+        _ = try await client.computers(app: "android:ru.mts.fogplay", version: "9.9.9")
+
+        let query = queryString(transport.requests[0].url)
+        XCTAssertTrue(query.contains("app=android:ru.mts.fogplay"))
+        XCTAssertTrue(query.contains("version=9.9.9"))
+        XCTAssertFalse(query.contains("app=tvos:ru.mts.fogplay"))
+    }
+
+    /// Авторизацию identity не трогает: Android шлёт туда только тело.
+    func testIdentitySkipsLoginEndpoints() async throws {
+        client.identity = APIClientIdentity(app: "tvos:ru.mts.fogplay", version: "1.0")
+        transport.responseBody = "{\"form\":\"otp\",\"phone\":[\"79000000000\"]}"
+        _ = try await client.submitPhone(PhoneSubmitRequest(
+            phone: "79000000000", appId: "tvos:ru.mts.fogplay", deviceId: "d"
+        ))
+
+        XCTAssertEqual(transport.requests[0].url.absoluteString,
+                       "https://fogplay.mts.ru/api/login/mts-phone/")
+    }
+
+    /// Контент с api-devices тоже не трогаем — там своих параметров нет.
+    func testIdentitySkipsApiDevicesHost() async throws {
+        client.identity = APIClientIdentity(app: "tvos:ru.mts.fogplay", version: "1.0")
+        transport.responseBody = "{}"
+        _ = try await client.stunServers()
+
+        XCTAssertEqual(transport.requests[0].url.absoluteString,
+                       "https://fogplay.mts.ru/api/content/stun-servers/?app=tvos%3Aru.mts.fogplay&version=1.0&device_manufacturer=Apple")
+    }
+
+    func testGamesQueryIncludesPageSize() async throws {
+        transport.responseBody = "[]"
+        _ = try await client.games(page: 2, pageSize: 50)
+
+        let query = queryString(transport.requests[0].url)
+        XCTAssertTrue(query.contains("page=2"))
+        XCTAssertTrue(query.contains("pageSize=50"))
+    }
+
     // MARK: - Хелперы (платформенные различия Foundation)
 
     /// Linux `URL.path` отбрасывает завершающий «/», Darwin — сохраняет.

@@ -33,6 +33,31 @@ public enum APIError: Error, Equatable {
     case decoding(String)
 }
 
+/// Идентификация клиента для API.
+///
+/// Android передаёт `app` = `"android:" + packageName`, `version` =
+/// `PackageInfo.versionName` и `device_manufacturer` = `Build.MANUFACTURER`
+/// в **каждый** запрос к `fogplay.mts.ru`, кроме авторизации
+/// (`FogplayApi.java`, `FogplayApiEnvironment`). Порту этого не хватало:
+/// `GET /api/content/games/` и `/api/content/computer/` без `app`/`version`
+/// отвечают 400 «Отсутствуют обязательные параметры: app, version».
+public struct APIClientIdentity {
+    public var app: String
+    public var version: String
+    public var deviceManufacturer: String
+
+    public init(app: String, version: String, deviceManufacturer: String = "Apple") {
+        self.app = app
+        self.version = version
+        self.deviceManufacturer = deviceManufacturer
+    }
+
+    /// Query-параметры, которые навешиваются на запросы к fogplay.mts.ru.
+    public var query: [(String, String)] {
+        [("app", app), ("version", version), ("device_manufacturer", deviceManufacturer)]
+    }
+}
+
 /// Клиент REST API FogPlay.
 ///
 /// Заголовок авторизации: `Authorization: Basic base64(token)`
@@ -41,10 +66,31 @@ public struct APIClient {
     public let transport: APITransport
     /// Текущий токен сессии (после `mts-otp/`); `nil` — неавторизованный клиент.
     public var tokenProvider: () -> String?
+    /// Идентификация клиента. `nil` — параметры не добавляются (тесты).
+    public var identity: APIClientIdentity?
 
-    public init(transport: APITransport, tokenProvider: @escaping () -> String? = { nil }) {
+    public init(transport: APITransport, tokenProvider: @escaping () -> String? = { nil },
+                identity: APIClientIdentity? = nil) {
         self.transport = transport
         self.tokenProvider = tokenProvider
+        self.identity = identity
+    }
+
+    /// Добавляет `app`/`version`/`device_manufacturer` к запросам fogplay.mts.ru,
+    /// если эндпоинт их ещё не задал (значения эндпоинта имеют приоритет).
+    ///
+    /// Авторизация (`api/login/*`) намеренно исключена: Android шлёт туда
+    /// только тело запроса, а лишние query не ожидаются.
+    func applyIdentity(to endpoint: APIEndpoint) -> APIEndpoint {
+        guard let identity, endpoint.host == .fogplay,
+              !endpoint.path.hasPrefix("api/login/") else { return endpoint }
+        var query = endpoint.query
+        let existing = Set(query.map { $0.0 })
+        for (name, value) in identity.query where !existing.contains(name) {
+            query.append((name, value))
+        }
+        return APIEndpoint(method: endpoint.method, host: endpoint.host, path: endpoint.path,
+                           query: query, body: endpoint.body, requiresAuth: endpoint.requiresAuth)
     }
 
     // MARK: - Запрос
@@ -52,6 +98,7 @@ public struct APIClient {
     /// Выполняет запрос и разбирает тело как JSON.
     @discardableResult
     public func perform(_ endpoint: APIEndpoint) async throws -> JSON {
+        let endpoint = applyIdentity(to: endpoint)
         var headers = ["Accept": "application/json"]
         if endpoint.body != nil {
             headers["Content-Type"] = "application/json"
@@ -115,8 +162,9 @@ public struct APIClient {
     public func config(app: String) async throws -> JSON { try await perform(.config(app: app)) }
 
     public func games(search: String? = nil, genre: String? = nil, page: Int? = nil,
-                      gamepad: Bool? = nil) async throws -> [FogplayGame] {
-        FogplayGame.parseArray(try await perform(.games(search: search, genre: genre, page: page, gamepad: gamepad)))
+                      pageSize: Int? = nil, gamepad: Bool? = nil) async throws -> [FogplayGame] {
+        FogplayGame.parseArray(try await perform(.games(search: search, genre: genre, page: page,
+                                                       pageSize: pageSize, gamepad: gamepad)))
     }
 
     public func game(id: Int) async throws -> JSON { try await perform(.game(id: id)) }

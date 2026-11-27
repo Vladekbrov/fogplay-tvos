@@ -77,7 +77,19 @@ public final class SessionController: ObservableObject {
         log: @escaping (String) -> Void = { _ in }
     ) {
         self.auth = auth
-        self.api = APIClient(transport: transport, tokenProvider: { [auth] in auth.token })
+        // Идентификация клиента: Android шлёт app/version/device_manufacturer
+        // в каждый запрос к fogplay.mts.ru (FogplayApiEnvironment). Без них
+        // сервер отвечает 400 «Отсутствуют обязательные параметры: app, version»
+        // на каталоге и на выборе компьютера.
+        self.api = APIClient(
+            transport: transport,
+            tokenProvider: { [auth] in auth.token },
+            identity: APIClientIdentity(
+                app: auth.appId,
+                version: Self.clientVersion,
+                deviceManufacturer: "Apple"
+            )
+        )
         self.rtcFactory = rtcFactory
         self.log = log
         self.input = GameControllerInput()

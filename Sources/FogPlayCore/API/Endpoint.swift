@@ -91,12 +91,17 @@ public extension APIEndpoint {
         APIEndpoint(method: .get, path: "api/config/", query: [("app", app)], requiresAuth: true)
     }
 
+    // `FogplayApi.getGames` (C07422): @GET("api/content/games/") — тоже
+    // требует `app`/`version` (проверено на живом сервере: 400 без них),
+    // дополнительно шлёт `device_manufacturer`, `pageSize`, `steamacc`,
+    // `pricemin`, `pricemax`. `genre` в Android нет — оставлен для UI.
     static func games(search: String? = nil, genre: String? = nil, page: Int? = nil,
-                      gamepad: Bool? = nil) -> APIEndpoint {
+                      pageSize: Int? = nil, gamepad: Bool? = nil) -> APIEndpoint {
         var query: [(String, String?)] = []
         if let search { query.append(("search", search)) }
         if let genre { query.append(("genre", genre)) }
         if let page { query.append(("page", String(page))) }
+        if let pageSize { query.append(("pageSize", String(pageSize))) }
         if let gamepad { query.append(("gamepad", gamepad ? "1" : nil)) }
         return APIEndpoint(method: .get, path: "api/content/games/", query: query, requiresAuth: true)
     }
