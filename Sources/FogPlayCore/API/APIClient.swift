@@ -85,7 +85,11 @@ public struct APIClient {
         guard let identity, endpoint.host == .fogplay,
               !endpoint.path.hasPrefix("api/login/") else { return endpoint }
         var query = endpoint.query
-        let existing = Set(query.map { $0.0 })
+        // Учитываем только параметры с не-nil значением: эндпоинт вроде
+        // computers() всегда добавляет пары ("app", nil)/("version", nil),
+        // и если считать такой ключ «заданным», identity молча не сработает
+        // — именно из-за этого computers() уходил без app/version.
+        let existing = Set(query.compactMap { $0.1 == nil ? nil : $0.0 })
         for (name, value) in identity.query where !existing.contains(name) {
             query.append((name, value))
         }

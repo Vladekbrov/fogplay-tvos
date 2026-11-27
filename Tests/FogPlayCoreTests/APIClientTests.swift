@@ -98,8 +98,12 @@ final class APIClientTests: XCTestCase {
         transport.responseBody = "[]"
         _ = try await client.stunServers()
 
-        XCTAssertEqual(transport.requests[0].url.absoluteString,
-                       "https://fogplay.mts.ru/api/content/stun-servers/?app=tvos%3Aru.mts.fogplay&version=1.0&device_manufacturer=Apple")
+        // absoluteString платформенно-зависим (':' на Linux, '%3A' на
+        // macOS), поэтому сверяем путь и декодированный query.
+        XCTAssertEqual(normalizedPath(transport.requests[0].url), "/api/content/stun-servers")
+        XCTAssertEqual(queryString(transport.requests[0].url), [
+            "app=tvos:ru.mts.fogplay", "version=1.0", "device_manufacturer=Apple"
+        ])
     }
 
     func testGamesQueryIncludesPageSize() async throws {
