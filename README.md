@@ -59,7 +59,7 @@ Sources/FogPlayCore/
   API/Models.swift, Endpoint.swift, APIClient.swift   REST API + Authorization: Basic
 Sources/FogPlayNet/
   URLSessionTransport.swift        HTTP-транспорт
-  AuthStore.swift                  Keychain: токен, deviceId, appId "tvos:…", deviceName
+  AuthStore.swift                  Keychain: токен, deviceId, appId "android:ru.mts.fogplay", deviceName
   StompWebSocketClient.swift       URLSessionWebSocketTask + StompFrameParser + heartbeats
 Tests/FogPlayCoreTests/            7 файлов: JSON, STOMP, сигналинг, SDP, ввод, хендшейк (фейки), API
 tvos-app/
@@ -82,7 +82,7 @@ docs/PROTOCOL.md                   спецификация протокола (
 2. `POST /api/login/mts-otp/` → `{"success":true,"token":"…"}`;
    токен уходит в каждый запрос как `Authorization: Basic base64(token)`;
 3. `GET /api/content/games/` — каталог; `GET /api/content/computer/` — компьютеры;
-4. `POST /api/order/create/?computerId=…&tariffId=…&app=tvos:…&gameId=…` → `{"url":"<sessionId>"}`;
+4. `POST /api/order/create/?computerId=…&tariffId=…&app=android:ru.mts.fogplay&gameId=…` → `{"url":"<sessionId>"}`;
 5. `wss://remoteplay.mts.ru/ws/` — STOMP 1.2: `CONNECT` (только `accept-version:1.1,1.2`
    и `heart-beat:30000,30000`) → `SUBSCRIBE /topic/{clientHash}/client` → `enabled`;
 6. сервер присылает `init` (ICE-серверы) → клиент шлёт `init_webrtc`
@@ -264,7 +264,6 @@ IPA **неподписан** — в CI нет и не может быть сер
   автоматически — `preferredVideoCodec` задаётся в `SessionController`);
 * точный смысл поля `url` из `/api/order/create/` как session id;
 * срок жизни TURN-креденшелов из сообщения `init`;
-* поведение сервера при `appId = "tvos:ru.mts.fogplay"` вместо `"android:ru.mts.fogplay"`.
 
 ## CI
 

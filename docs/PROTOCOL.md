@@ -57,6 +57,14 @@
 > `ComputersRetrofitService.getComputers` и `CheckoutRetrofitService.createOrder`.
 > `GET /api/config/` требует только `app`. Эндпоинты контента на
 > `api-devices` (игры, каналы) — без них.
+>
+> **Значение `app` сверяется по белому списку** (проверено живыми
+> запросами к `/api/content/games/`, 2026-11-27): `android:ru.mts.fogplay`
+> → 200; `tvos:ru.mts.fogplay`, `tvos:ru.mts.fogplay.tvos` и `ru.mts.fogplay`
+> без префикса → `403 {"name":"Forbidden","message":"","code":0,"status":403}`.
+> `version` и `device_manufacturer` сервер не проверяет. Порт шлёт
+> `android:ru.mts.fogplay` во всех запросах к `fogplay.mts.ru`, включая
+> авторизацию (`APIClientIdentity.serverAcceptedApp`).
 
 `FogplayGame`: `{ id:int, min_price:float, saves_online:str, name:str, images:[str], metacritic_score:int?, description:str?, gamepad:str }`
 

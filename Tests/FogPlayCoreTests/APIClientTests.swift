@@ -115,6 +115,14 @@ final class APIClientTests: XCTestCase {
         XCTAssertTrue(query.contains("pageSize=50"))
     }
 
+    /// Сервер пропускает только `android:ru.mts.fogplay`: `tvos:...` и
+    /// пакет без префикса отвечают 403 Forbidden (проверено живыми
+    /// запросами к /api/content/games/ — на этом порт падал на устройстве).
+    /// Константа закреплена тестом, чтобы её не «починили» обратно.
+    func testServerAcceptedAppIdentifier() {
+        XCTAssertEqual(APIClientIdentity.serverAcceptedApp, "android:ru.mts.fogplay")
+    }
+
     // MARK: - Хелперы (платформенные различия Foundation)
 
     /// Linux `URL.path` отбрасывает завершающий «/», Darwin — сохраняет.

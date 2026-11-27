@@ -20,8 +20,9 @@ public final class AuthStore {
 
     // MARK: - Identity
 
-    /// `appId` для API: у Android это `"android:" + packageName`
-    /// (`ru.mts.fogplay.api.Api`), для порта — `"tvos:" + bundleId`.
+    /// `appId` для API: `"android:ru.mts.fogplay"` — единственное значение,
+    /// которое принимает сервер (`APIClientIdentity.serverAcceptedApp`:
+    /// `tvos:` и пакет без префикса отвечают 403 Forbidden).
     public let appId: String
 
     /// `deviceName`: у Android `Build.MANUFACTURER + "-" + Build.DEVICE`,
@@ -48,10 +49,11 @@ public final class AuthStore {
     // MARK: - Init
 
     public init(
-        bundleId: String = Bundle.main.bundleIdentifier ?? "ru.mts.fogplay",
         deviceName: String = AuthStore.systemDeviceName()
     ) {
-        self.appId = "tvos:" + bundleId
+        //Android шлёт `"android:" + packageName`, и сервер пускает только
+        //это значение — см. APIClientIdentity.serverAcceptedApp.
+        self.appId = APIClientIdentity.serverAcceptedApp
         self.deviceName = deviceName
         // Swift не разрешает вызывать методы экземпляра до инициализации всех
         // stored-свойств: задаём deviceId заранее, затем читаем/пишем Keychain.
