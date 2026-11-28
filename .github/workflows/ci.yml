@@ -59,8 +59,8 @@ jobs:
       - name: Create a tvOS simulator device
         run: |
           set -e
-          DT=$(xcrun simctl list devicetypes | grep -m1 'Apple TV' | sed -E 's/.*\(([-0-9A-F]+)\).*/\1/')
-          RT=$(xcrun simctl list runtimes | grep -m1 'tvOS' | sed -E 's/.*\(([-0-9A-F]+)\).*/\1/')
+          DT=$(xcrun simctl list devicetypes | grep -m1 'Apple TV' | grep -o 'com\.apple\.CoreSimulator\.SimDeviceType[^)]*')
+          RT=$(xcrun simctl list runtimes | grep -m1 'tvOS' | grep -o 'com\.apple\.CoreSimulator\.SimRuntime[^ ]*')
           echo "devicetype=$DT runtime=$RT"
           UDID=$(xcrun simctl create FogPlaySmoke "$DT" "$RT")
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
