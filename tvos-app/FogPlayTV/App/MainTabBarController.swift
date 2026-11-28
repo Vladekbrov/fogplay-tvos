@@ -20,7 +20,10 @@ final class MainTabBarController: UITabBarController {
         viewControllers = [
             makeTab(GamesTabView(), title: "Игры", image: "gamecontroller", tag: 0),
             makeTab(LibraryTabView(), title: "Библиотека", image: "books.vertical", tag: 1),
-            makeTab(SessionsTabView(), title: "Компьютеры", image: "desktopcomputer", tag: 2),
+            // Короткие подписи: на 10 футах длинное слово на пункте таб-бара
+            // читается хуже и чаще обрезается (TAB-04, DISTANCE-01). Вкладка
+            // показывает активные сессии, поэтому подпись короче и честнее.
+            makeTab(SessionsTabView(), title: "Сессии", image: "desktopcomputer", tag: 2),
             makeTab(ProfileTabView(), title: "Профиль", image: "person.crop.circle", tag: 3)
         ]
 
