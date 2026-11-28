@@ -4,6 +4,10 @@ import FogPlayCore
 /// Экран перед запуском игры — как на сайте: три плитки быстрого выбора
 /// (лучшая цена / выбор геймеров / мощный), фильтры, список серверов с
 /// пингом и подтверждение брони с предупреждением о пинге выше 100 мс.
+///
+/// Опора: `tvos-design` (DISTANCE-06 — 60pt безопасная зона, FOCUS-01/02/05,
+/// FOCUS-09) и `liquid-glass` (стекло только на функциональных плитках
+/// быстрого выбора; списки, описания и бейджи — материалы, не стекло).
 struct ComputerPickerView: View {
     @EnvironmentObject private var controller: SessionController
     @Environment(\.dismiss) private var dismiss
@@ -16,7 +20,7 @@ struct ComputerPickerView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 32) {
+                VStack(alignment: .leading, spacing: Design.gridSpacing) {
                     autoTiersSection
                     if !controller.activeSessions.isEmpty {
                         activeSessionsSection
@@ -25,7 +29,8 @@ struct ComputerPickerView: View {
                     descriptionSection
                     computersSection
                 }
-                .padding(48)
+                .padding(.horizontal, Design.safeInset)
+                .padding(.vertical, 32)
             }
             .navigationTitle("Компьютер для «\(game.name)»")
             .toolbar {
@@ -86,48 +91,56 @@ struct ComputerPickerView: View {
     private var autoTiersSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Быстрый выбор")
-                .font(.title3)
+                .font(Design.sectionTitle)
+                .fontWeight(.semibold)
 
-            HStack(spacing: 24) {
-                tierCard(
-                    title: "Лучшая цена",
-                    subtitle: "Сервер по минимальной цене за час",
-                    symbol: "tag.fill",
-                    candidate: controller.autoCandidates?.minPrice.first
-                )
-                tierCard(
-                    title: "Выбор геймеров",
-                    subtitle: "На этом сервере играют чаще",
-                    symbol: "person.3.fill",
-                    candidate: controller.autoCandidates?.optimum.first
-                )
-                tierCard(
-                    title: "Мощный",
-                    subtitle: "Лучшие характеристики для всех игр",
-                    symbol: "cpu",
-                    candidate: controller.autoCandidates?.maxPower.first
-                )
+            // Группировка стекла: на tvOS 26 три плитки морфятся как один
+            // слой (стекло не может сэмплировать другое стекло).
+            GlassGroup(spacing: Design.gridSpacing) {
+                HStack(spacing: Design.gridSpacing) {
+                    tierCard(
+                        title: "Лучшая цена",
+                        subtitle: "Сервер по минимальной цене за час",
+                        symbol: "tag.fill",
+                        candidate: controller.autoCandidates?.minPrice.first
+                    )
+                    tierCard(
+                        title: "Выбор геймеров",
+                        subtitle: "На этом сервере играют чаще",
+                        symbol: "person.3.fill",
+                        candidate: controller.autoCandidates?.optimum.first
+                    )
+                    tierCard(
+                        title: "Мощный",
+                        subtitle: "Лучшие характеристики для всех игр",
+                        symbol: "cpu",
+                        candidate: controller.autoCandidates?.maxPower.first
+                    )
+                }
             }
         }
     }
 
+    /// Плитка быстрого выбора — функциональный элемент управления (кнопка
+    /// «Начать игру» внутри), поэтому ей можно Liquid Glass. Сама кнопка
+    /// стекло получает от системы при фокусе — вручную не добавляем.
     private func tierCard(title: String, subtitle: String, symbol: String,
                           candidate: AutoCandidate?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Image(systemName: symbol)
-                .font(.title2)
+                .font(Design.sectionTitle)
                 .foregroundStyle(.secondary)
             Text(title)
-                .font(.title3)
+                .font(Design.sectionTitle)
             Text(subtitle)
-                .font(.callout)
+                .font(Design.secondary)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .frame(height: 34, alignment: .topLeading)
 
             if let candidate = candidate {
                 Text("\(candidate.price ?? "?") ₽/час")
-                    .font(.title2)
+                    .font(Design.cardTitle)
                     .bold()
                 Button("Начать игру") {
                     controller.startStream(game, auto: candidate,
@@ -138,13 +151,14 @@ struct ComputerPickerView: View {
                 .buttonBorderShape(.capsule)
             } else {
                 Text("нет в наличии")
-                    .font(.caption)
+                    .font(Design.secondary)
                     .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minHeight: Design.cardMinHeight)
         .padding(24)
-        .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .glassPanel(cornerRadius: Design.radiusCard)
     }
 
     // MARK: - Занятые компьютеры
@@ -152,28 +166,31 @@ struct ComputerPickerView: View {
     private var activeSessionsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Занятые компьютеры — активные сессии")
-                .font(.title3)
+                .font(Design.sectionTitle)
+                .fontWeight(.semibold)
             Text("Можно освободить, не начиная новую: завершение сессии вернёт компьютер в список.")
-                .font(.callout)
+                .font(Design.body)
                 .foregroundStyle(.secondary)
 
             ForEach(controller.activeSessions) { session in
-                HStack(spacing: 20) {
+                HStack(spacing: Design.gridSpacing) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(session.computerName ?? "компьютер")
-                            .font(.title3)
+                            .font(Design.body)
                         Text("сессия \(session.hash.prefix(10))…")
-                            .font(.callout)
+                            .font(Design.secondary)
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 16)
+                    // «Освободить» — функциональная кнопка: стекло даёт
+                    // система при фокусе, вручную его не добавляем.
                     Button("Освободить", role: .destructive) {
                         controller.finishActiveSession(hash: session.hash)
                     }
                     .buttonStyle(.bordered)
                 }
                 .padding(18)
-                .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: Design.radiusCard, style: .continuous))
             }
         }
     }
@@ -204,13 +221,17 @@ struct ComputerPickerView: View {
     private func filterRow(title: String,
                            selection: SessionController.ComputerFilter,
                            onPick: @escaping (SessionController.ComputerFilter) -> Void) -> some View {
-        HStack(spacing: 20) {
+        HStack(spacing: Design.gridSpacing) {
             Text(title)
+                .font(Design.body)
                 .frame(width: 280, alignment: .leading)
             ForEach(SessionController.ComputerFilter.allCases, id: \.self) { filter in
+                // Выбранное состояние: И смена стиля кнопки, И тонирование
+                // (FOCUS-01 — никогда только цвет).
                 if selection == filter {
                     Button(filter.label) { onPick(filter) }
                         .buttonStyle(.borderedProminent)
+                        .tint(Design.accent)
                 } else {
                     Button(filter.label) { onPick(filter) }
                         .buttonStyle(.bordered)
@@ -224,7 +245,8 @@ struct ComputerPickerView: View {
     private var computersSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Серверы: \(controller.computers.count)")
-                .font(.title3)
+                .font(Design.sectionTitle)
+                .fontWeight(.semibold)
 
             ForEach(controller.computers) { computer in
                 Button {
@@ -243,9 +265,10 @@ struct ComputerPickerView: View {
             if let description = game.description, !description.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Описание")
-                        .font(.title3)
+                        .font(Design.sectionTitle)
+                        .fontWeight(.semibold)
                     Text(description)
-                        .font(.title3)
+                        .font(Design.body)
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -253,24 +276,23 @@ struct ComputerPickerView: View {
         }
     }
 
+    /// Строка сервера — контент (список), поэтому материал, не стекло.
     private func computerRow(_ computer: FogplayComputer) -> some View {
-        HStack(spacing: 24) {
+        HStack(spacing: Design.gridSpacing) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Сервер: \(computer.name)")
-                    .font(.title3)
+                    .font(Design.body)
 
                 HStack(spacing: 12) {
                     if let ping = computer.bestPing {
-                        Label("\(ping) мс", systemImage: "antenna.radiowaves.left.and.right")
-                            .font(.caption)
-                            .foregroundStyle(ping > 100 ? .orange : .green)
+                        pingBadge(ping)
                     }
                     steamBadge(computer)
                     savesBadge(computer)
                 }
 
                 Text("\(computer.cpu ?? "?") · \(computer.gpu ?? "?")")
-                    .font(.caption)
+                    .font(Design.secondary)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -279,17 +301,30 @@ struct ComputerPickerView: View {
 
             VStack(alignment: .trailing, spacing: 8) {
                 Text(priceText(computer))
-                    .font(.title3)
+                    .font(Design.sectionTitle)
                 Text("Играть")
-                    .font(.callout)
+                    .font(Design.badge)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 6)
-                    .background(.blue, in: Capsule())
+                    .background(Design.accent, in: Capsule())
             }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: Design.radiusCard, style: .continuous))
+    }
+
+    /// Пинг: цвет + своя иконка + текст (FOCUS-01/ACCESS-01 — состояние
+    /// никогда не передаётся одним цветом).
+    private func pingBadge(_ ping: Int) -> some View {
+        let high = ping > 100
+        return Label("\(ping) мс",
+                     systemImage: high
+                        ? "exclamationmark.circle.fill"
+                        : "antenna.radiowaves.left.and.right")
+            .font(Design.badge)
+            .foregroundStyle(high ? .orange : .green)
+            .accessibilityLabel(high ? "Пинг \(ping) мс, высокий" : "Пинг \(ping) мс")
     }
 
     private func priceText(_ computer: FogplayComputer) -> String {
@@ -304,7 +339,7 @@ struct ComputerPickerView: View {
             supported ? "Сейвы: есть" : "Сейвов нет",
             systemImage: supported ? "icloud.fill" : "icloud.slash"
         )
-        .font(.caption)
+        .font(Design.badge)
         .foregroundStyle(supported ? .green : .secondary)
     }
 
@@ -313,7 +348,7 @@ struct ComputerPickerView: View {
             computer.needSteamAccount ? "Нужен свой Steam" : "Steam не нужен",
             systemImage: computer.needSteamAccount ? "person.crop.circle.badge.questionmark" : "checkmark.circle"
         )
-        .font(.caption)
+        .font(Design.badge)
         .foregroundStyle(computer.needSteamAccount ? .orange : .secondary)
     }
 }
