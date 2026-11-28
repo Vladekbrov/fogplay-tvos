@@ -86,7 +86,9 @@ jobs:
           echo "simulator udid: $UDID"
           xcrun simctl boot "$UDID" || true
           sleep 15
-          APP=$(find "$RUNNER_TEMP/dd" -name 'FogPlayTV.app' -path '*appletvsimulator*' | head -1)
+          echo '--- derived data tree ---'
+          find "$RUNNER_TEMP/dd" -maxdepth 5 -type d | head -20 || true
+          APP=$(find "$RUNNER_TEMP/dd" -name 'FogPlayTV.app' 2>/dev/null | head -1)
           echo "app: $APP"
           if [ -z "$APP" ]; then
             echo 'simulator app not found - skipping install'
