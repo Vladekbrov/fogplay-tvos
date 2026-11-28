@@ -31,6 +31,74 @@ jobs:
       - name: Run core tests
         run: swift test --parallel
 
+  # Дымовой тест: приложение собирается для симулятора tvOS, запускается
+  # и снимается скриншот. Это визуальное подтверждение в облаке, что
+  # редизайн действительно рендерится (сборка != рабочей UI).
+  simulator-smoke:
+    name: Simulator smoke (tvOS)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Download GoogleWebRTC xcframework
+        working-directory: tvos-app
+        run: |
+          mkdir -p Frameworks
+          curl -fL --retry 3 -o Frameworks/WebRTC.xcframework.zip \
+            https://github.com/webrtc-sdk/Specs/releases/download/150.7871.01/WebRTC.xcframework.zip
+          unzip -q Frameworks/WebRTC.xcframework.zip -d Frameworks
+
+      - name: Generate project
+        working-directory: tvos-app
+        run: xcodegen generate
+
+      - name: Build for the tvOS simulator
+        working-directory: tvos-app
+        run: |
+          xcodebuild build \
+            -project FogPlayTV.xcodeproj \
+            -scheme FogPlayTV \
+            -sdk appletvsimulator \
+            -destination 'generic/platform=tvOS Simulator' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcpretty || true
+
+      - name: Boot simulator and install the app
+        run: |
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)
+          for rt,devs in d['devices'].items():
+              if 'tvOS' not in rt: continue
+              for dv in devs:
+                  if 'Apple TV' in dv['name']:
+                      print(dv['udid']); break
+          ")
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIM_UDID" || true
+          open -a Simulator || true
+          sleep 20
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'FogPlayTV.app' -path '*Debug-appletvsimulator*' | head -1)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          xcrun simctl install booted "$APP"
+
+      - name: Launch and screenshot
+        run: |
+          xcrun simctl launch booted ru.mts.fogplay.tvos.8VJY4TWPFV || true
+          sleep 8
+          mkdir -p screenshots
+          xcrun simctl io booted screenshot screenshots/tvos-login.png
+          xcrun simctl io booted screenshot screenshots/tvos-login-2.png
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tvos-simulator-screenshots
+          path: screenshots/
+
   # Дизайн-правила tvOS (HIG): проверка исходников без компиляции.
   design-rules:
     name: Design rules (tvOS HIG)
