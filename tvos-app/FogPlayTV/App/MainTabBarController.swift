@@ -18,10 +18,10 @@ final class MainTabBarController: UITabBarController {
         super.viewDidLoad()
 
         viewControllers = [
-            tab(GamesTabView(), title: "Игры", image: "gamecontroller", tag: 0),
-            tab(LibraryTabView(), title: "Библиотека", image: "books.vertical", tag: 1),
-            tab(SessionsTabView(), title: "Компьютеры", image: "desktopcomputer", tag: 2),
-            tab(ProfileTabView(), title: "Профиль", image: "person.crop.circle", tag: 3)
+            makeTab(GamesTabView(), title: "Игры", image: "gamecontroller", tag: 0),
+            makeTab(LibraryTabView(), title: "Библиотека", image: "books.vertical", tag: 1),
+            makeTab(SessionsTabView(), title: "Компьютеры", image: "desktopcomputer", tag: 2),
+            makeTab(ProfileTabView(), title: "Профиль", image: "person.crop.circle", tag: 3)
         ]
 
         // TAB-06: выбранный пункт запоминается между запусками.
@@ -36,7 +36,7 @@ final class MainTabBarController: UITabBarController {
         UserDefaults.standard.set(selectedIndex, forKey: "mainTab")
     }
 
-    private func tab<V: View>(_ root: V, title: String, image: String, tag: Int) -> UIHostingController {
+    private func makeTab<V: View>(_ root: V, title: String, image: String, tag: Int) -> UIViewController {
         let hosting = UIHostingController(
             rootView: root.environmentObject(SessionController.shared)
         )
