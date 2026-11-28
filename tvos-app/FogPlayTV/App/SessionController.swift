@@ -35,16 +35,6 @@ public final class SessionController: ObservableObject {
         case streaming
     }
 
-    public struct StreamStats: Equatable {
-        public var fps: Int = 0
-        public var preset: String = ""
-        public var resolution: String = ""
-        public var encodeFull: Double = 0
-        public var gpuUsage: Double = 0
-
-        public init() {}
-    }
-
     // MARK: - Состояние для UI
 
     @Published public private(set) var phase: Phase = .login
@@ -56,7 +46,6 @@ public final class SessionController: ObservableObject {
     @Published public private(set) var phoneNumber: String = ""
     @Published public private(set) var statusText: String = ""
     @Published public private(set) var errorText: String?
-    @Published public private(set) var stats: StreamStats = StreamStats()
     @Published public private(set) var isGamepadConnected: Bool = false
     @Published public private(set) var selectedGame: FogplayGame?
     @Published public private(set) var isBusy: Bool = false
@@ -942,16 +931,7 @@ public func testLogServer() {
                 let rtt = Int((Date.timeIntervalSinceReferenceDate - sentAt) * 1000)
                 onMain { self.streamMetrics.ping = max(0, rtt) }
             }
-        case .stats(let fps, let preset, let resolutions, let encodeFull, let gpu):
-            var updated = StreamStats()
-            updated.fps = fps
-            updated.preset = preset
-            if let first = resolutions.first {
-                updated.resolution = "\(first.0)×\(first.1)"
-            }
-            updated.encodeFull = encodeFull ?? 0
-            updated.gpuUsage = gpu ?? 0
-            stats = updated
+        case .stats(let fps, _, let resolutions, _, _):
             onMain {
                 self.streamMetrics.fps = fps
                 if let first = resolutions.first {
@@ -969,60 +949,6 @@ public func testLogServer() {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
     }
 
-    /// Выбор компьютера из `GET /api/content/computer/`
-    /// (`ComputersResponse`: `{computers: [{id, tariff_id, is_compatible_version, ...}]}`).
-    public struct ComputerChoice {
-        public let computerId: Int
-        public let tariffId: Int
-        public let name: String?
-        /// Компьютер требует привязанного Steam-аккаунта пользователя
-        /// (`need_steam_account`). Без привязанного аккаунта сервер создаёт
-        /// заказ, но не выдаёт сессию — поэтому такие компьютеры выбираем
-        /// только если других нет.
-        public let needSteamAccount: Bool
-
-        public init(computerId: Int, tariffId: Int, name: String?, needSteamAccount: Bool) {
-            self.computerId = computerId
-            self.tariffId = tariffId
-            self.name = name
-            self.needSteamAccount = needSteamAccount
-        }
-    }
-
-    public static func pickComputer(_ json: JSON) -> ComputerChoice? {
-        var candidates: [JSON] = []
-        if case .array(let items) = json {
-            candidates = items
-        } else if let computers = json["computers"], case .array(let items) = computers {
-            candidates = items
-        } else if let data = json["data"], case .array(let items) = data {
-            candidates = items
-        } else if let data = json["data"], let computers = data["computers"],
-                  case .array(let items) = computers {
-            candidates = items
-        }
-
-        var steamFallback: ComputerChoice?
-        for candidate in candidates {
-            let id = candidate["id"]?.stringValue ?? candidate["id"]?.intValue.map(String.init)
-            let tariff = candidate["tariff_id"]?.stringValue ?? candidate["tariff_id"]?.intValue.map(String.init)
-            guard let id = id, let tariff = tariff,
-                  let computerId = Int(id), let tariffId = Int(tariff) else { continue }
-            if let compatible = candidate["is_compatible_version"]?.boolValue, !compatible { continue }
-            let needSteam = candidate["need_steam_account"]?.boolValue ?? false
-            let choice = ComputerChoice(
-                computerId: computerId, tariffId: tariffId,
-                name: candidate["name"]?.stringValue, needSteamAccount: needSteam
-            )
-            // Сначала компьютеры без требования Steam — на них сессия
-            // выделяется без привязанного аккаунта.
-            if !needSteam { return choice }
-            if steamFallback == nil { steamFallback = choice }
-        }
-        return steamFallback
-    }
-
-
     /// Причина, по которой сессия не выделена — максимально конкретно,
     /// чтобы по журналу и экрану было понятно, что мешает.
     private static func noSessionReason(order: CreateOrderBody, computer: FogplayComputer) -> String {
@@ -1039,37 +965,6 @@ public func testLogServer() {
         if let error = order.error, !error.isEmpty { parts.append("error=\(error)") }
         parts.append("сервер не выдал session id")
         return parts.joined(separator: "; ")
-    }
-
-    /// Session id из ответа get-active-sessions (формат не документирован —
-    /// ищем очевидные поля).
-    static func extractSessionId(_ json: JSON) -> String? {
-        let keys = ["url", "session", "sessionId", "session_id", "hash"]
-        func value(_ object: JSON) -> String? {
-            for key in keys {
-                if let string = object[key]?.stringValue, !string.isEmpty { return string }
-            }
-            return nil
-        }
-        if let direct = value(json) { return direct }
-        if case .array(let items) = json, let first = items.first, let found = value(first) {
-            return found
-        }
-        if let data = json["data"] {
-            if let direct = value(data) { return direct }
-            if case .array(let items) = data, let first = items.first, let found = value(first) {
-                return found
-            }
-        }
-        return nil
-    }
-
-    /// Усечённый текст JSON для журнала.
-    static func previewJSON(_ json: JSON, limit: Int = 1500) -> String {
-        let text = json.serialize()
-        return text.count > limit
-            ? String(text.prefix(limit)) + "… [обрезано \(text.count) символов]"
-            : text
     }
 
     private func describe(_ error: Error) -> String {
