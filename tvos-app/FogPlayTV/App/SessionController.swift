@@ -77,6 +77,21 @@ public final class SessionController: ObservableObject {
     private let rtcFactory: () -> RTCClient
     private let log: (String) -> Void
 
+    /// Таймер самопроверки лог-сервера. Держим ссылку, чтобы погасить его в
+    /// `deinit`: `Timer.scheduledTimer` живёт в run loop до конца процесса.
+    private var logServerTimer: Timer?
+    /// Поверхность рендера, отданная SwiftUI до появления RTC-клиента.
+    /// Во время `.connecting` экран стрима уже показан, а `rtcClient`
+    /// создаётся только после ответа сервера — без повторного attach видео
+    /// не появится вовсе.
+    private weak var pendingVideoView: UIView?
+    /// Поколение попытки подключения: `startStream` и `stopStream` двигают
+    /// счётчик, а выполняющаяся задача старта проверяет его перед каждым
+    /// шагом. Так повторный тап «Играть» не создаёт вторую сессию (и второй
+    /// заказ), а «Завершить» во время подключения не оставляет UI в
+    /// подвешенном состоянии.
+    private var streamGeneration = 0
+
     // MARK: - Init
 
     public init(
@@ -86,6 +101,10 @@ public final class SessionController: ObservableObject {
         log: @escaping (String) -> Void = { AppLogger.shared.log($0, level: .debug, category: LogCategory.signaling) }
     ) {
         self.auth = auth
+        // Запись о сбое прошлого запуска: файл пишется ещё до старта журнала,
+        // поэтому читаем его первым делом — иначе причина прошлого падения
+        // снова потеряется и в браузере, и в выгрузке журнала.
+        CrashReporter.ingestPreviousCrash()
         // Идентификация клиента: Android шлёт app/version/device_manufacturer
         // в каждый запрос к fogplay.mts.ru (FogplayApiEnvironment). Без них
         // сервер отвечает 400 «Отсутствуют обязательные параметры: app, version»
@@ -140,7 +159,7 @@ public final class SessionController: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             self?.testLogServer()
         }
-        Timer.scheduledTimer(withTimeInterval: 15, repeats: true) {
+        self.logServerTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) {
             [weak self] _ in
             self?.testLogServer()
         }
@@ -149,6 +168,39 @@ public final class SessionController: ObservableObject {
         if auth.isAuthorized {
             self.phase = .catalog
             self.loadGames()
+        }
+    }
+
+    deinit {
+        logServerTimer?.invalidate()
+        // Сессию и ввод гасим на главной очереди: их объекты трогают UI и
+        // run loop, а deinit может произойти на любом потоке.
+        let input = self.input
+        let session = self.session
+        self.session = nil
+        let teardown = {
+            input.stop()
+            session?.disconnect()
+        }
+        if Thread.isMainThread {
+            teardown()
+        } else {
+            DispatchQueue.main.async(execute: teardown)
+        }
+    }
+
+    /// Выполняет блок на главной очереди: синхронно, если мы уже на ней, и
+    /// асинхронно — иначе.
+    ///
+    /// Зачем: делегатные колбэки приходят из разных потоков (STOMP-приём,
+    /// сигналинг WebRTC, GameController), а мутировать `@Published` и
+    /// состояние сессии можно только с главной очереди. Синхронный путь
+    /// сохраняет порядок событий, когда колбэк и так на главной очереди.
+    private func onMain(_ block: @escaping () -> Void) {
+        if Thread.isMainThread {
+            block()
+        } else {
+            DispatchQueue.main.async(execute: block)
         }
     }
 
@@ -169,7 +221,9 @@ public final class SessionController: ObservableObject {
     /// путём, что и браузер. Ответ есть — сервер жив, проблема в сети;
     /// нет ответа — проблема в самом слушателе.
     public func testLogServer() {
-        logServerStatus = "проверяю…"
+        onMain { [weak self] in
+            self?.logServerStatus = "проверяю…"
+        }
         LogHTTPServer.shared.selftest { [weak self] ok, detail in
             let status = (ok ? "✓ локалка ок: " : "✗ сервер не отвечает: ") + detail
             AppLogger.shared.info("самопроверка лог-сервера: \(status)", category: LogCategory.app)
@@ -182,7 +236,9 @@ public final class SessionController: ObservableObject {
     /// Выгружает очищенный журнал в интернет и показывает ссылку: приставка
     /// и ПК могут быть в разных сетях, а ссылку откроет агент на ПК.
     public func uploadJournal() {
-        journalUploadStatus = "выгружаю журнал…"
+        onMain { [weak self] in
+            self?.journalUploadStatus = "выгружаю журнал…"
+        }
         LogUploader.upload(journal: AppLogger.shared.exportText()) { [weak self] result in
             let status: String
             switch result {
@@ -208,24 +264,25 @@ public final class SessionController: ObservableObject {
         }
         isBusy = true
         errorText = nil
-        Task { @MainActor in
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
             do {
-                let response = try await api.submitPhone(
-                    PhoneSubmitRequest(phone: digits, appId: auth.appId, deviceId: auth.deviceId)
+                let response = try await self.api.submitPhone(
+                    PhoneSubmitRequest(phone: digits, appId: self.auth.appId, deviceId: self.auth.deviceId)
                 )
-                isBusy = false
+                self.isBusy = false
                 switch response.form {
                 case "otp":
-                    phase = .otp(phone: digits)
-                    statusText = "Код отправлен по SMS"
+                    self.phase = .otp(phone: digits)
+                    self.statusText = "Код отправлен по SMS"
                 case "captcha":
-                    errorText = "Сервер запросил капчу — в порте она не поддерживается"
+                    self.errorText = "Сервер запросил капчу — в порте она не поддерживается"
                 default:
-                    errorText = "Сервер не принял номер (invalidCount=\(response.invalidCount ?? 0))"
+                    self.errorText = "Сервер не принял номер (invalidCount=\(response.invalidCount ?? 0))"
                 }
             } catch {
-                isBusy = false
-                errorText = describe(error)
+                self.isBusy = false
+                self.errorText = self.describe(error)
             }
         }
     }
@@ -238,26 +295,27 @@ public final class SessionController: ObservableObject {
         }
         isBusy = true
         errorText = nil
-        Task { @MainActor in
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
             do {
-                let response = try await api.submitOTP(
-                    OtpSubmitRequest(code: digits, deviceId: auth.deviceId,
-                                     deviceName: auth.deviceName, appId: auth.appId)
+                let response = try await self.api.submitOTP(
+                    OtpSubmitRequest(code: digits, deviceId: self.auth.deviceId,
+                                     deviceName: self.auth.deviceName, appId: self.auth.appId)
                 )
-                isBusy = false
+                self.isBusy = false
                 if response.success, let token = response.token, !token.isEmpty {
-                    auth.token = token
-                    statusText = "Авторизация выполнена"
-                    phase = .catalog
-                    loadGames()
+                    self.auth.token = token
+                    self.statusText = "Авторизация выполнена"
+                    self.phase = .catalog
+                    self.loadGames()
                 } else if response.form == "otp" {
-                    errorText = "Неверный код, попробуйте снова"
+                    self.errorText = "Неверный код, попробуйте снова"
                 } else {
-                    errorText = "Сервер не выдал токен"
+                    self.errorText = "Сервер не выдал токен"
                 }
             } catch {
-                isBusy = false
-                errorText = describe(error)
+                self.isBusy = false
+                self.errorText = self.describe(error)
             }
         }
     }
@@ -279,19 +337,27 @@ public final class SessionController: ObservableObject {
         phase = .login
     }
 
+    /// Убирает сообщение об ошибке с экрана (её показывает пользователь).
+    public func clearError() {
+        onMain { [weak self] in
+            self?.errorText = nil
+        }
+    }
+
     // MARK: - Каталог
 
     public func loadGames() {
         isBusy = true
-        Task { @MainActor in
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
             do {
-                let games = try await api.games(page: 1, gamepad: true)
+                let games = try await self.api.games(page: 1, gamepad: true)
                 self.games = games
-                isBusy = false
-                statusText = games.isEmpty ? "Каталог пуст" : "Игр: \(games.count)"
+                self.isBusy = false
+                self.statusText = games.isEmpty ? "Каталог пуст" : "Игр: \(games.count)"
             } catch {
-                isBusy = false
-                errorText = describe(error)
+                self.isBusy = false
+                self.errorText = self.describe(error)
             }
         }
     }
@@ -299,23 +365,44 @@ public final class SessionController: ObservableObject {
     // MARK: - Сессия
 
     public func startStream(_ game: FogplayGame) {
+        // Повторный тап по «Играть» (две карточки подряд, или неверный фокус)
+        // не должен запускать вторую сессию: каждый order/create создаёт
+        // заказ и списывает деньги, а две параллельные сессии оставляют UI в
+        // непредсказуемом состоянии.
+        guard phase != .connecting && phase != .streaming else {
+            AppLogger.shared.warning(
+                "startStream: уже идёт подключение или стрим — повторный запуск проигнорирован",
+                category: LogCategory.ui
+            )
+            return
+        }
         AppLogger.shared.info("startStream: \"\(game.name)\" (id=\(game.id))", category: LogCategory.ui)
         selectedGame = game
         phase = .connecting
         errorText = nil
         statusText = "Ищем доступный компьютер…"
         isBusy = true
+        streamGeneration += 1
+        let generation = streamGeneration
 
-        Task { @MainActor in
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
             do {
                 // `app`/`version` добавляет identity в APIClient (Android шлёт их в каждый
                 // запрос к fogplay.mts.ru). Без них сервер отвечает 400
                 // «Отсутствуют обязательные параметры: app, version».
-                let computers = try await api.computers(gameId: game.id)
+                let computers = try await self.api.computers(gameId: game.id)
+                guard generation == self.streamGeneration else {
+                    AppLogger.shared.info(
+                        "startStream: остановлено пользователем до выбора компьютера",
+                        category: LogCategory.session
+                    )
+                    return
+                }
                 guard let target = Self.pickComputer(computers) else {
                     throw SessionError.failed("нет совместимых компьютеров")
                 }
-                statusText = "Создаём сессию…"
+                self.statusText = "Создаём сессию…"
 
                 AppLogger.shared.info(
                     "выбран компьютер: id=\(target.computerId) name=\(target.name ?? "?") needSteamAccount=\(target.needSteamAccount)",
@@ -325,43 +412,51 @@ public final class SessionController: ObservableObject {
                 // Если активная сессия уже есть — подключаемся к ней вместо
                 // нового заказа: каждый order/create создаёт заказ и списывает
                 // деньги, а сессию можно переиспользовать.
-                if let active = try? await api.activeSessions() {
+                if let active = try? await self.api.activeSessions() {
                     AppLogger.shared.info(
                         "get-active-sessions: \(Self.previewJSON(active))",
                         category: LogCategory.session
                     )
                     if let existing = Self.extractSessionId(active) {
+                        guard generation == self.streamGeneration else { return }
                         AppLogger.shared.info(
                             "найдена активная сессия \(existing) — подключаюсь к ней",
                             category: LogCategory.session
                         )
-                        isBusy = false
-                        connectSignaling(sessionId: existing)
+                        self.isBusy = false
+                        self.connectSignaling(sessionId: existing)
                         return
                     }
                 }
 
-                let order = try await api.createOrder(CreateOrderRequest(
+                let order = try await self.api.createOrder(CreateOrderRequest(
                     computerId: target.computerId,
                     tariffId: target.tariffId,
-                    app: auth.appId,
+                    app: self.auth.appId,
                     version: Self.clientVersion,
                     deviceManufacturer: "Apple",
                     deviceBrand: "Apple",
-                    deviceModel: auth.deviceName,
-                    deviceUID: auth.deviceId,
+                    deviceModel: self.auth.deviceName,
+                    deviceUID: self.auth.deviceId,
                     isTV: 1,
                     gameId: game.id,
                     gamepadType: "gamepad",
                     gamepadModel: "Siri Remote",
                     network: "wifi"
                 ))
+                guard generation == self.streamGeneration else {
+                    AppLogger.shared.info(
+                        "startStream: остановлено пользователем после order/create",
+                        category: LogCategory.session
+                    )
+                    return
+                }
 
                 AppLogger.shared.info("order/create OK: orderId=\(order.orderId.map { String($0) } ?? "nil") url=\(order.url ?? "nil") status=\(order.status.map { String($0) } ?? "nil") hasBooked=\(order.hasBooked.map { String($0) } ?? "nil") alreadyBooked=\(order.thisComputerAlreadyBooked.map { String($0) } ?? "nil") error=\(order.error ?? "nil") errorCode=\(order.errorCode ?? "nil") payError=\(order.payError ?? "nil") paymentURL=\(order.paymentURL ?? "nil")", category: LogCategory.session)
 
                 if let sessionId = order.url, !sessionId.isEmpty {
-                    isBusy = false
-                    connectSignaling(sessionId: sessionId)
+                    self.isBusy = false
+                    self.connectSignaling(sessionId: sessionId)
                     return
                 }
 
@@ -376,7 +471,8 @@ public final class SessionController: ObservableObject {
                 if let orderId = order.orderId {
                     for attempt in 1...20 {
                         try await Task.sleep(for: .seconds(2))
-                        guard let st = try? await api.orderStatus(id: orderId) else { continue }
+                        guard generation == self.streamGeneration else { return }
+                        guard let st = try? await self.api.orderStatus(id: orderId) else { continue }
                         AppLogger.shared.info(
                             "order/status #\(attempt): id=\(st.id.map { String($0) } ?? "nil") status=\(st.status.map { String($0) } ?? "nil") hash=\(st.hash ?? "nil") remainSeconds=\(st.remainSeconds.map { String($0) } ?? "nil") foundCancel=\(st.foundCancel.map { String($0) } ?? "nil") url=\(st.url ?? "nil")",
                             category: LogCategory.session
@@ -398,28 +494,57 @@ public final class SessionController: ObservableObject {
                 }
 
                 if let sessionId = resolvedSessionId {
-                    isBusy = false
-                    connectSignaling(sessionId: sessionId)
+                    self.isBusy = false
+                    self.connectSignaling(sessionId: sessionId)
                     return
                 }
 
                 throw SessionError.failed(Self.noSessionReason(order: order, computer: target))
             } catch {
-                isBusy = false
-                AppLogger.shared.error("startStream failed → back to menu: \(describe(error))", category: LogCategory.session)
-                errorText = describe(error)
-                phase = .catalog
+                // Задача могла быть отменена вместе с остановкой стрима:
+                // тогда UI уже в каталоге и трогать его не нужно.
+                guard generation == self.streamGeneration else { return }
+                self.isBusy = false
+                let cancelled = (error is CancellationError) || error.isSessionCancellation
+                if cancelled {
+                    // Отмена (уход в фон, таймаут ожидания) — не сбой протокола.
+                    AppLogger.shared.warning(
+                        "startStream: операция отменена — возврат в каталог",
+                        category: LogCategory.session
+                    )
+                    self.errorText = nil
+                } else {
+                    AppLogger.shared.error(
+                        "startStream failed → back to menu: \(self.describe(error))",
+                        category: LogCategory.session
+                    )
+                    self.errorText = self.describe(error)
+                }
+                self.phase = .catalog
             }
         }
     }
 
     public func stopStream() {
+        onMain { [weak self] in
+            guard let self = self else { return }
+            self.teardownStream()
+        }
+    }
+
+    /// Полный разбор стрима. Вызывается только на главной очереди.
+    private func teardownStream() {
+        // Двигаем поколение: выполняющаяся задача старта обрывётся на
+        // ближайшей проверке и не создаст новую сессию после «Завершить».
+        streamGeneration += 1
         session?.disconnect()
         session = nil
         rtcClient?.close()
         rtcClient = nil
         input.stop()
         isGamepadConnected = false
+        isBusy = false
+        pendingVideoView = nil
         if phase == .streaming || phase == .connecting {
             phase = .catalog
         }
@@ -427,6 +552,14 @@ public final class SessionController: ObservableObject {
 
     private func connectSignaling(sessionId: String) {
         AppLogger.shared.info("connectSignaling: sessionId=\(sessionId)", category: LogCategory.session)
+        // Страховка: если прошлая сессия ещё жива, гасим её до создания
+        // новой — иначе два STOMP-соединения и два PeerConnection работают
+        // одновременно.
+        session?.disconnect()
+        session = nil
+        rtcClient?.close()
+        rtcClient = nil
+
         let client = rtcFactory()
         rtcClient = client
         (client as? DataChannelSink)?.onDataMessage = { [weak self] text in
@@ -434,6 +567,9 @@ public final class SessionController: ObservableObject {
                 self?.handleDataMessage(text)
             }
         }
+        // Экран стрима показывается уже во время `.connecting`, то есть
+        // SwiftUI могла отдать поверхность рендера до появления клиента.
+        attachPendingVideoView()
 
         let options = RemotePlaySession.Options(
             sessionId: sessionId,
@@ -458,22 +594,45 @@ public final class SessionController: ObservableObject {
 
     // MARK: - Ввод
 
+    /// Поверхность рендера видео из SwiftUI (`UIViewRepresentable.makeUIView`).
+    ///
+    /// Вызывается во время `.connecting`, когда RTC-клиента ещё нет: запоминаем
+    /// поверхность и прикрепляем её, как только клиент появится.
     public func attachVideoView(_ view: UIView) {
-        (rtcClient as? VideoRenderTarget)?.attachVideoView(view)
+        onMain { [weak self] in
+            guard let self = self else { return }
+            self.pendingVideoView = view
+            if let client = self.rtcClient as? VideoRenderTarget {
+                client.attachVideoView(view)
+            }
+        }
+    }
+
+    /// Прикрепляет запомненную поверхность к текущему клиенту (если есть).
+    private func attachPendingVideoView() {
+        guard let view = pendingVideoView,
+              let client = rtcClient as? VideoRenderTarget else { return }
+        client.attachVideoView(view)
     }
 
     public func sendText(_ text: String) {
-        for character in text {
-            session?.send(.unicodeInput(String(character)))
+        onMain { [weak self] in
+            guard let self = self else { return }
+            for character in text {
+                self.session?.send(.unicodeInput(String(character)))
+            }
         }
     }
 
     public func sendCharacter(_ character: Character) {
-        if let press = KeyPress.from(character: character) {
-            session?.send(press.keydown)
-            session?.send(press.keyup)
-        } else {
-            session?.send(.unicodeInput(String(character)))
+        onMain { [weak self] in
+            guard let self = self else { return }
+            if let press = KeyPress.from(character: character) {
+                self.session?.send(press.keydown)
+                self.session?.send(press.keyup)
+            } else {
+                self.session?.send(.unicodeInput(String(character)))
+            }
         }
     }
 
@@ -623,35 +782,60 @@ public final class SessionController: ObservableObject {
 
 extension SessionController: RemotePlaySessionDelegate {
 
+    // Колбэки приходят с разных потоков (приём STOMP, сигналинг WebRTC),
+    // поэтому мутации `@Published` и переходы фаз всегда через главную
+    // очередь. Ошибку показываем и возвращаемся в каталог: иначе UI
+    // навсегда остаётся на экране «Подключаемся…» после мёртвой сессии.
     public func remotePlaySession(_ session: RemotePlaySession, didChangeState state: RemotePlaySession.State) {
-        sessionState = state
-        statusText = Self.describe(state: state)
-        switch state {
-        case .streaming:
-            phase = .streaming
-        case .failed(let reason):
-            errorText = reason
-            if phase == .streaming { phase = .connecting }
-        case .finished:
-            input.stop()
-            isGamepadConnected = false
-            if phase == .streaming { phase = .catalog }
-        default:
-            break
+        onMain { [weak self] in
+            guard let self = self else { return }
+            self.sessionState = state
+            self.statusText = Self.describe(state: state)
+            switch state {
+            case .streaming:
+                self.phase = .streaming
+            case .failed(let reason):
+                self.errorText = reason
+                self.isBusy = false
+                if self.phase == .streaming || self.phase == .connecting {
+                    self.phase = .catalog
+                }
+            case .finished:
+                self.input.stop()
+                self.isGamepadConnected = false
+                self.isBusy = false
+                if self.phase == .streaming || self.phase == .connecting {
+                    self.phase = .catalog
+                }
+            default:
+                break
+            }
         }
     }
 
     public func remotePlaySessionDidStartStreaming(_ session: RemotePlaySession) {
-        phase = .streaming
-        statusText = "Стрим идёт"
+        onMain { [weak self] in
+            guard let self = self else { return }
+            self.phase = .streaming
+            self.statusText = "Стрим идёт"
+            self.isBusy = false
+            // Поверхность рендера могла прийти раньше клиента.
+            self.attachPendingVideoView()
+        }
     }
 
     public func remotePlaySession(_ session: RemotePlaySession, didFailWithError error: Error) {
-        errorText = describe(error)
+        onMain { [weak self] in
+            guard let self = self else { return }
+            self.errorText = self.describe(error)
+            self.isBusy = false
+        }
     }
 
     public func remotePlaySession(_ session: RemotePlaySession, didReceiveInfo info: String) {
-        statusText = info
+        onMain { [weak self] in
+            self?.statusText = info
+        }
     }
 
     public static func describe(state: RemotePlaySession.State) -> String {
@@ -671,7 +855,11 @@ extension SessionController: RemotePlaySessionDelegate {
 // MARK: - GamepadSender
 
 extension SessionController: GamepadSender {
+    // Опрос геймпада идёт по таймеру на главной очереди, но GameController
+    // может дёрнуть и из другого места — поэтому hop на главную.
     public func sendGamepadState(_ state: GamepadState) {
-        session?.send(gamepadState: state)
+        onMain { [weak self] in
+            self?.session?.send(gamepadState: state)
+        }
     }
 }
