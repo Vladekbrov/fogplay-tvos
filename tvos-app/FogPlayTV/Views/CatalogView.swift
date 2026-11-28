@@ -5,9 +5,10 @@ import FogPlayCore
 struct CatalogView: View {
     @EnvironmentObject private var controller: SessionController
     @State private var showJournal = false
+    @State private var detailGame: FogplayGame?
 
     private let columns = [
-        GridItem(.adaptive(minimum: 560, maximum: 900), spacing: 48)
+        GridItem(.adaptive(minimum: 300, maximum: 380), spacing: 32)
     ]
 
     var body: some View {
@@ -19,7 +20,7 @@ struct CatalogView: View {
                     LazyVGrid(columns: columns, spacing: 48) {
                         ForEach(controller.games, id: \.id) { game in
                             GameCard(game: game) {
-                                controller.startStream(game)
+                                detailGame = game
                             }
                         }
                     }
@@ -45,6 +46,10 @@ struct CatalogView: View {
             .safeAreaInset(edge: .top) { errorBanner }
             .sheet(isPresented: $showJournal) {
                 LogJournalView()
+                    .environmentObject(controller)
+            }
+            .sheet(item: $detailGame) { game in
+                GameDetailView(game: game)
                     .environmentObject(controller)
             }
         }
@@ -114,74 +119,49 @@ struct CatalogView: View {
     }
 }
 
-/// Карточка игры как на сайте: слева название, ниже цена
-/// «от N ₽/час», рядом — поддержка облачных сейвов; справа обложка.
+/// Карточка игры как на сайте: обложка с значками
+/// поверх картинки, ниже — название и цена. Нажатие
+/// открывает карточку игры, а не сразу стрим.
 private struct GameCard: View {
     let game: FogplayGame
-    let play: () -> Void
+    let open: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 24) {
-            VStack(alignment: .leading, spacing: 12) {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 10) {
+                cover
                 Text(game.name)
-                    .font(.title3)
+                    .font(.callout)
+                    .fontWeight(.semibold)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-
                 Text(priceLabel)
-                    .font(.headline)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-
-                HStack(spacing: 12) {
-                    savesBadge
-                    if game.gamepad == "1" {
-                        gamepadBadge
-                    }
-                }
-
-                Button("Играть", action: play)
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
             }
-
-            Spacer(minLength: 16)
-
-            cover
+            .padding(10)
         }
-        .padding(20)
-        .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .buttonStyle(.card)
     }
 
     /// Цена с сайта: `min_price` — рублей за час.
     private var priceLabel: String {
         guard let price = game.minPrice else { return "цена на сайте" }
-        return "от \(Self.priceText(price)) ₽/час"
+        let text = price == price.rounded() ? String(Int(price)) : String(format: "%.0f", price)
+        return "от \(text) ₽/час"
     }
 
-    private static func priceText(_ value: Double) -> String {
-        if value == value.rounded(), value < 1_000_000 { return String(Int(value)) }
-        return String(format: "%.0f", value)
-    }
-
-    private var savesSupported: Bool { game.savesOnline == "1" }
-
-    private var savesBadge: some View {
-        Label(
-            savesSupported ? "Облачные сейвы: есть" : "Облачных сейвов нет",
-            systemImage: savesSupported ? "icloud.fill" : "icloud.slash"
-        )
-        .font(.caption)
-        .foregroundStyle(savesSupported ? .green : .secondary)
-    }
-
-    private var gamepadBadge: some View {
-        Label("Геймпад", systemImage: "gamecontroller.fill")
-            .font(.caption)
-            .foregroundStyle(.secondary)
+    private var cover: some View {
+        ZStack(alignment: .topTrailing) {
+            image
+            badges
+        }
+        .frame(height: 170)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     @ViewBuilder
-    private var cover: some View {
+    private var image: some View {
         if let url = game.images.first.flatMap({ URL(string: $0) }) {
             AsyncImage(url: url) { phase in
                 switch phase {
@@ -191,13 +171,8 @@ private struct GameCard: View {
                     placeholder
                 }
             }
-            .frame(width: 300, height: 180)
-            .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         } else {
             placeholder
-                .frame(width: 300, height: 180)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 
@@ -205,8 +180,36 @@ private struct GameCard: View {
         ZStack {
             Rectangle().fill(Color.gray.opacity(0.25))
             Image(systemName: "photo")
-                .font(.largeTitle)
+                .font(.title2)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// Значки поверх картинки, справа сверху — как на сайте.
+    private var badges: some View {
+        VStack(spacing: 6) {
+            savesBadge
+            if game.gamepad == "1" {
+                gamepadBadge
+            }
+        }
+        .padding(8)
+    }
+
+    private var savesBadge: some View {
+        let supported = game.savesOnline == "1"
+        return Image(systemName: supported ? "icloud.fill" : "icloud.slash")
+            .font(.caption)
+            .foregroundStyle(supported ? .green : .white.opacity(0.75))
+            .padding(6)
+            .background(.black.opacity(0.55), in: Circle())
+    }
+
+    private var gamepadBadge: some View {
+        Image(systemName: "gamecontroller.fill")
+            .font(.caption)
+            .foregroundStyle(.white)
+            .padding(6)
+            .background(.black.opacity(0.55), in: Circle())
     }
 }

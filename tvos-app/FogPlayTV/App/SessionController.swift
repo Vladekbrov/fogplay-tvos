@@ -67,6 +67,13 @@ public final class SessionController: ObservableObject {
     @Published public private(set) var journalUploadStatus: String = ""
     /// Метрики на экране стрима (пинг, fps, дропы, разрешение).
     @Published public private(set) var metricsEnabled = false
+    /// Компьютеры для выбранной игры (экран выбора, как на сайте).
+    @Published public private(set) var computers: [FogplayComputer] = []
+    /// Активные сессии — занятые компьютеры, которые можно освободить.
+    @Published public private(set) var activeSessions: [FogplaySession] = []
+    /// Фильтры списка компьютеров: облачные сейвы / свой Steam-аккаунт.
+    @Published public private(set) var savesFilter: ComputerFilter = .any
+    @Published public private(set) var steamFilter: ComputerFilter = .any
     @Published public private(set) var streamMetrics = StreamMetrics()
     /// Масштаб видео: true - на весь экран, false - по рамке.
     @Published public private(set) var videoFill = true
@@ -427,164 +434,269 @@ public func testLogServer() {
 
     // MARK: - Сессия
 
-    public func startStream(_ game: FogplayGame) {
-        // Повторный тап по «Играть» (две карточки подряд, или неверный фокус)
-        // не должен запускать вторую сессию: каждый order/create создаёт
-        // заказ и списывает деньги, а две параллельные сессии оставляют UI в
-        // непредсказуемом состоянии.
-        guard phase != .connecting && phase != .streaming else {
-            AppLogger.shared.warning(
-                "startStream: уже идёт подключение или стрим — повторный запуск проигнорирован",
-                category: LogCategory.ui
-            )
-            return
-        }
-        AppLogger.shared.info("startStream: \"\(game.name)\" (id=\(game.id))", category: LogCategory.ui)
-        selectedGame = game
-        phase = .connecting
-        errorText = nil
-        statusText = "Ищем доступный компьютер…"
-        isBusy = true
-        streamGeneration += 1
-        let generation = streamGeneration
+    // MARK: - Выбор компьютера (как на сайте)
 
+    /// Фильтр списка компьютеров: любой / да / нет.
+    public enum ComputerFilter: Int, CaseIterable, Equatable {
+        case any, yes, no
+
+        public var label: String {
+            switch self {
+            case .any: return "любые"
+            case .yes: return "да"
+            case .no: return "нет"
+            }
+        }
+
+        /// Значение для query-параметра; `nil` — параметр не отправляется.
+        var apiValue: Int? {
+            switch self {
+            case .any: return nil
+            case .yes: return 1
+            case .no: return 0
+            }
+        }
+    }
+
+    /// Загрузка компьютеров для игры с текущими фильтрами.
+    public func loadComputers(gameId: Int) {
+        isBusy = true
         Task { @MainActor [weak self] in
             guard let self = self else { return }
             do {
-                // `app`/`version` добавляет identity в APIClient (Android шлёт их в каждый
-                // запрос к fogplay.mts.ru). Без них сервер отвечает 400
-                // «Отсутствуют обязательные параметры: app, version».
-                let computers = try await self.api.computers(gameId: game.id)
-                guard generation == self.streamGeneration else {
-                    AppLogger.shared.info(
-                        "startStream: остановлено пользователем до выбора компьютера",
-                        category: LogCategory.session
-                    )
-                    return
-                }
-                guard let target = Self.pickComputer(computers) else {
-                    throw SessionError.failed("нет совместимых компьютеров")
-                }
-                self.statusText = "Создаём сессию…"
-
-                AppLogger.shared.info(
-                    "выбран компьютер: id=\(target.computerId) name=\(target.name ?? "?") needSteamAccount=\(target.needSteamAccount)",
-                    category: LogCategory.session
+                let json = try await self.api.computers(
+                    gameId: gameId,
+                    save: self.savesFilter.apiValue,
+                    steamacc: self.steamFilter.apiValue,
+                    hasStoreAccount: self.steamFilter == .any ? nil : 1
                 )
-
-                // Если активная сессия уже есть — подключаемся к ней вместо
-                // нового заказа: каждый order/create создаёт заказ и списывает
-                // деньги, а сессию можно переиспользовать.
-                if let active = try? await self.api.activeSessions() {
-                    AppLogger.shared.info(
-                        "get-active-sessions: \(Self.previewJSON(active))",
-                        category: LogCategory.session
-                    )
-                    if let existing = Self.extractSessionId(active) {
-                        guard generation == self.streamGeneration else { return }
-                        AppLogger.shared.info(
-                            "найдена активная сессия \(existing) — подключаюсь к ней",
-                            category: LogCategory.session
-                        )
-                        self.isBusy = false
-                        self.connectSignaling(sessionId: existing)
-                        return
-                    }
-                }
-
-                let order = try await self.api.createOrder(CreateOrderRequest(
-                    computerId: target.computerId,
-                    tariffId: target.tariffId,
-                    app: self.auth.appId,
-                    version: Self.clientVersion,
-                    deviceManufacturer: "Apple",
-                    deviceBrand: "Apple",
-                    deviceModel: self.auth.deviceName,
-                    deviceUID: self.auth.deviceId,
-                    isTV: 1,
-                    gameId: game.id,
-                    gamepadType: "gamepad",
-                    gamepadModel: "Siri Remote",
-                    network: "wifi"
-                ))
-                guard generation == self.streamGeneration else {
-                    AppLogger.shared.info(
-                        "startStream: остановлено пользователем после order/create",
-                        category: LogCategory.session
-                    )
-                    return
-                }
-
-                AppLogger.shared.info("order/create OK: orderId=\(order.orderId.map { String($0) } ?? "nil") url=\(order.url ?? "nil") status=\(order.status.map { String($0) } ?? "nil") hasBooked=\(order.hasBooked.map { String($0) } ?? "nil") alreadyBooked=\(order.thisComputerAlreadyBooked.map { String($0) } ?? "nil") error=\(order.error ?? "nil") errorCode=\(order.errorCode ?? "nil") payError=\(order.payError ?? "nil") paymentURL=\(order.paymentURL ?? "nil")", category: LogCategory.session)
-
-                if let sessionId = order.url, !sessionId.isEmpty {
-                    self.isBusy = false
-                    self.connectSignaling(sessionId: sessionId)
-                    return
-                }
-
-                // Заказ создан, но session id не пришёл. Опрашиваем статус
-                // заказа: сессия может выделяться асинхронно, её идентификатор
-                // приходит в url/hash ответа order/status.
-                AppLogger.shared.info(
-                    "order/create без url (orderId=\(order.orderId.map { String($0) } ?? "nil"), status=\(order.status.map { String($0) } ?? "nil")) — опрашиваю order/status",
-                    category: LogCategory.session
-                )
-                var resolvedSessionId: String?
-                if let orderId = order.orderId {
-                    for attempt in 1...20 {
-                        try await Task.sleep(for: .seconds(2))
-                        guard generation == self.streamGeneration else { return }
-                        guard let st = try? await self.api.orderStatus(id: orderId) else { continue }
-                        AppLogger.shared.info(
-                            "order/status #\(attempt): id=\(st.id.map { String($0) } ?? "nil") status=\(st.status.map { String($0) } ?? "nil") hash=\(st.hash ?? "nil") remainSeconds=\(st.remainSeconds.map { String($0) } ?? "nil") foundCancel=\(st.foundCancel.map { String($0) } ?? "nil") url=\(st.url ?? "nil")",
-                            category: LogCategory.session
-                        )
-                        if let foundCancel = st.foundCancel, foundCancel { break }
-                        if let url = st.url, !url.isEmpty {
-                            resolvedSessionId = url
-                            break
-                        }
-                        if let hash = st.hash, !hash.isEmpty {
-                            AppLogger.shared.info(
-                                "order/status: url нет — пробую hash как sessionId",
-                                category: LogCategory.session
-                            )
-                            resolvedSessionId = hash
-                            break
-                        }
-                    }
-                }
-
-                if let sessionId = resolvedSessionId {
-                    self.isBusy = false
-                    self.connectSignaling(sessionId: sessionId)
-                    return
-                }
-
-                throw SessionError.failed(Self.noSessionReason(order: order, computer: target))
-            } catch {
-                // Задача могла быть отменена вместе с остановкой стрима:
-                // тогда UI уже в каталоге и трогать его не нужно.
-                guard generation == self.streamGeneration else { return }
+                let list = FogplayComputer.parseArray(json)
+                self.computers = list
                 self.isBusy = false
-                let cancelled = (error is CancellationError) || error.isSessionCancellation
-                if cancelled {
-                    // Отмена (уход в фон, таймаут ожидания) — не сбой протокола.
-                    AppLogger.shared.warning(
-                        "startStream: операция отменена — возврат в каталог",
+                self.statusText = list.isEmpty ? "компьютеров нет" : "компьютеров: \(list.count)"
+            } catch {
+                self.isBusy = false
+                self.errorText = self.describe(error)
+            }
+        }
+    }
+
+    public func setSavesFilter(_ filter: ComputerFilter) {
+        onMain { [weak self] in self?.savesFilter = filter }
+    }
+
+    public func setSteamFilter(_ filter: ComputerFilter) {
+        onMain { [weak self] in self?.steamFilter = filter }
+    }
+
+    /// Актуальные сессии (занятые компьютеры).
+    public func refreshActiveSessions() {
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
+            if let sessions = try? await self.api.activeSessions() {
+                self.activeSessions = sessions
+            }
+        }
+    }
+
+    /// Завершить сессию и освободить компьютер
+    /// (`POST /api/order/finish-session/?hash=`).
+    public func finishActiveSession(hash: String) {
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
+            do {
+                let result = try await self.api.finishSession(hash: hash)
+                AppLogger.shared.info(
+                    "finish-session hash=\(hash) success=\(result.success)",
+                    category: LogCategory.session
+                )
+                self.activeSessions.removeAll { $0.hash == hash }
+            } catch {
+                self.errorText = self.describe(error)
+            }
+        }
+    }
+
+    // MARK: - Старт стрима
+
+    private func canStartStream() -> Bool {
+        if phase != .connecting && phase != .streaming { return true }
+        AppLogger.shared.warning(
+            "startStream: уже запускается - второй старт игнорируется",
+            category: LogCategory.ui
+        )
+        return false
+    }
+
+    /// Подготовка перед стартом: возвращает номер поколения.
+    @discardableResult
+    private func prepareStream(game: FogplayGame) -> Int {
+        selectedGame = game
+        phase = .connecting
+        errorText = nil
+        statusText = "готовим сессию:"
+        isBusy = true
+        streamGeneration += 1
+        return streamGeneration
+    }
+
+    /// Старт стрима на выбранном компьютере (из экрана выбора).
+    public func startStream(_ game: FogplayGame, computer: FogplayComputer, steamAccount: Bool) {
+        guard canStartStream() else { return }
+        AppLogger.shared.info(
+            "startStream: \"\(game.name)\" (id=\(game.id)) компьютер \(computer.name) steam=\(steamAccount)",
+            category: LogCategory.ui
+        )
+        let generation = prepareStream(game: game)
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
+            await self.beginSession(game: game, computer: computer,
+                                    steamAccount: steamAccount, generation: generation)
+        }
+    }
+
+    /// Запасной путь без экрана выбора: первый подходящий компьютер.
+    public func startStream(_ game: FogplayGame) {
+        guard canStartStream() else { return }
+        AppLogger.shared.info(
+            "startStream: \"\(game.name)\" (id=\(game.id)) - авто-выбор компьютера",
+            category: LogCategory.ui
+        )
+        let generation = prepareStream(game: game)
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
+            do {
+                let json = try await self.api.computers(gameId: game.id)
+                guard generation == self.streamGeneration else {
+                    AppLogger.shared.info(
+                        "startStream: поколение устарело при выборе компьютера",
                         category: LogCategory.session
                     )
-                    self.errorText = nil
-                } else {
-                    AppLogger.shared.error(
-                        "startStream failed → back to menu: \(self.describe(error))",
-                        category: LogCategory.session
-                    )
-                    self.errorText = self.describe(error)
+                    return
                 }
+                let list = FogplayComputer.parseArray(json)
+                guard let target = list.first(where: { $0.isCompatibleVersion }) else {
+                    throw SessionError.failed("нет подходящих компьютеров")
+                }
+                self.statusText = "выбираем компьютер:"
+                AppLogger.shared.info(
+                    "выбран компьютер: id=\(target.id) name=\(target.name) needSteamAccount=\(target.needSteamAccount)",
+                    category: LogCategory.session
+                )
+                await self.beginSession(game: game, computer: target,
+                                        steamAccount: false, generation: generation)
+            } catch {
+                self.isBusy = false
+                AppLogger.shared.error(
+                    "startStream failed → back to menu: \(self.describe(error))",
+                    category: LogCategory.session
+                )
+                self.errorText = self.describe(error)
                 self.phase = .catalog
             }
+        }
+    }
+
+    /// Общее тело старта: активные сессии → order/create → опрос
+    /// order/status → сигналинг.
+    @MainActor
+    private func beginSession(game: FogplayGame, computer: FogplayComputer,
+                              steamAccount: Bool, generation: Int) async {
+        do {
+            // Если активная сессия уже есть — подключаемся к ней
+            // вместо нового заказа: каждый order/create создаёт
+            // заказ и списывает деньги.
+            if let active = try? await api.activeSessions(), let existing = active.first {
+                guard generation == streamGeneration else { return }
+                AppLogger.shared.info(
+                    "найдена активная сессия \(existing.hash) — подключаемся к ней",
+                    category: LogCategory.session
+                )
+                isBusy = false
+                connectSignaling(sessionId: existing.hash)
+                return
+            }
+
+            let order = try await api.createOrder(CreateOrderRequest(
+                computerId: computer.id,
+                tariffId: computer.tariffId,
+                app: auth.appId,
+                version: Self.clientVersion,
+                deviceManufacturer: "Apple",
+                deviceBrand: "Apple",
+                deviceModel: auth.deviceName,
+                deviceUID: auth.deviceId,
+                isTV: 1,
+                gameId: game.id,
+                steamAcc: steamAccount ? 1 : nil,
+                gamepadType: "gamepad",
+                gamepadModel: "Siri Remote",
+                network: "wifi"
+            ))
+            guard generation == streamGeneration else {
+                AppLogger.shared.info(
+                    "startStream: поколение устарело после order/create",
+                    category: LogCategory.session
+                )
+                return
+            }
+
+            AppLogger.shared.info("order/create OK: orderId=\(order.orderId.map { String($0) } ?? "nil") url=\(order.url ?? "nil") status=\(order.status.map { String($0) } ?? "nil") hasBooked=\(order.hasBooked.map { String($0) } ?? "nil") alreadyBooked=\(order.thisComputerAlreadyBooked.map { String($0) } ?? "nil") error=\(order.error ?? "nil") errorCode=\(order.errorCode ?? "nil") payError=\(order.payError ?? "nil") paymentURL=\(order.paymentURL ?? "nil")", category: LogCategory.session)
+
+            if let sessionId = order.url, !sessionId.isEmpty {
+                isBusy = false
+                connectSignaling(sessionId: sessionId)
+                return
+            }
+
+            // Заказ создан, но session id не пришёл. Опрашиваем статус
+            // заказа: сессия может выделяться асинхронно, её идентификатор
+            // приходит в url/hash ответа order/status.
+            AppLogger.shared.info(
+                "order/create без url (orderId=\(order.orderId.map { String($0) } ?? "nil"), status=\(order.status.map { String($0) } ?? "nil")) — опрашиваю order/status",
+                category: LogCategory.session
+            )
+            var resolvedSessionId: String?
+            if let orderId = order.orderId {
+                for attempt in 1...20 {
+                    try await Task.sleep(for: .seconds(2))
+                    guard generation == streamGeneration else { return }
+                    guard let st = try? await api.orderStatus(id: orderId) else { continue }
+                    AppLogger.shared.info(
+                        "order/status #\(attempt): id=\(st.id.map { String($0) } ?? "nil") status=\(st.status.map { String($0) } ?? "nil") hash=\(st.hash ?? "nil") remainSeconds=\(st.remainSeconds.map { String($0) } ?? "nil") foundCancel=\(st.foundCancel.map { String($0) } ?? "nil") url=\(st.url ?? "nil")",
+                        category: LogCategory.session
+                    )
+                    if let foundCancel = st.foundCancel, foundCancel { break }
+                    if let url = st.url, !url.isEmpty {
+                        resolvedSessionId = url
+                        break
+                    }
+                    if let hash = st.hash, !hash.isEmpty {
+                        AppLogger.shared.info(
+                            "order/status: url нет — пробую hash как sessionId",
+                            category: LogCategory.session
+                        )
+                        resolvedSessionId = hash
+                        break
+                    }
+                }
+            }
+
+            if let sessionId = resolvedSessionId {
+                isBusy = false
+                connectSignaling(sessionId: sessionId)
+                return
+            }
+
+            throw SessionError.failed(Self.noSessionReason(order: order, computer: computer))
+        } catch {
+            isBusy = false
+            AppLogger.shared.error(
+                "startStream failed → back to menu: \(describe(error))",
+                category: LogCategory.session
+            )
+            errorText = describe(error)
+            phase = .catalog
         }
     }
 
@@ -797,7 +909,7 @@ public func testLogServer() {
 
     /// Причина, по которой сессия не выделена — максимально конкретно,
     /// чтобы по журналу и экрану было понятно, что мешает.
-    private static func noSessionReason(order: CreateOrderBody, computer: ComputerChoice) -> String {
+    private static func noSessionReason(order: CreateOrderBody, computer: FogplayComputer) -> String {
         var parts: [String] = []
         if let orderId = order.orderId { parts.append("заказ \(orderId) создан") }
         if let status = order.status { parts.append("статус заказа \(status)") }

@@ -126,14 +126,25 @@ public extension APIEndpoint {
     // `PackageInfo.versionName`). Без них сервер отдаёт 400
     // «Отсутствуют обязательные параметры: app, version».
     // `game_id` опционален (в Android приходит из GetComputersRequest).
+    /// Фильтры как на сайте (`ComputersRetrofitService`):
+    /// `save` — только с облачными сейвами, `steamacc` — свой
+    /// Steam-аккаунт, `has_store_account` — наличие аккаунта магазина.
     static func computers(app: String? = nil, version: String? = nil, gameId: Int? = nil,
-                          turnIp: String? = nil, page: Int? = nil) -> APIEndpoint {
+                          turnIp: String? = nil, page: Int? = nil,
+                          save: Int? = nil, steamacc: Int? = nil,
+                          hasStoreAccount: Int? = nil,
+                          priceMin: Int? = nil, priceMax: Int? = nil) -> APIEndpoint {
         var query: [(String, String?)] = [
             ("app", app),
             ("version", version),
             ("game_id", gameId.map { String($0) }),
             ("turnIp", turnIp),
-            ("page", page.map { String($0) })
+            ("page", page.map { String($0) }),
+            ("save", save.map { String($0) }),
+            ("steamacc", steamacc.map { String($0) }),
+            ("has_store_account", hasStoreAccount.map { String($0) }),
+            ("pricemin", priceMin.map { String($0) }),
+            ("pricemax", priceMax.map { String($0) })
         ]
         return APIEndpoint(method: .get, path: "api/content/computer/", query: query, requiresAuth: true)
     }
@@ -205,8 +216,11 @@ public extension APIEndpoint {
         APIEndpoint(method: .get, path: "api/order/history/", requiresAuth: true)
     }
 
-    static func finishSession() -> APIEndpoint {
-        APIEndpoint(method: .post, path: "api/order/finish-session/", requiresAuth: true)
+    /// `POST /api/order/finish-session/?hash=<hash>` — завершение
+    /// сессии и освобождение компьютера (`FogplayApi.finishSession`).
+    static func finishSession(hash: String) -> APIEndpoint {
+        APIEndpoint(method: .post, path: "api/order/finish-session/",
+                    query: [("hash", hash)], requiresAuth: true)
     }
 
     // MARK: - Контент (второй хост)

@@ -202,6 +202,114 @@ public struct FogplayGame: Equatable {
 }
 
 /// `POST /api/order/create/` — query-параметры (`CreateOrderRequest`).
+/// Компьютер из `GET /api/content/computer/` (`ComputersResponse.computers[]`).
+///
+/// Поля сверены с живым ответом сервера (журнал order/create).
+public struct FogplayComputer: Equatable, Identifiable {
+    public let id: Int
+    public let name: String
+    /// Цена за час без скидки.
+    public let price: Double?
+    /// Цена со скидкой (`price_with_discount`).
+    public let priceWithDiscount: Double?
+    public let tariffId: Int
+    public let cpu: String?
+    public let gpu: String?
+    /// Игры, для которых на этом компе есть облачные сейвы: "175;182;..." (`save_support`).
+    public let saveSupport: String?
+    /// Комп требует привязанный Steam-аккаунт пользователя.
+    public let needSteamAccount: Bool
+    public let isCompatibleVersion: Bool
+
+    public init(id: Int, name: String, price: Double?, priceWithDiscount: Double?,
+                tariffId: Int, cpu: String?, gpu: String?, saveSupport: String?,
+                needSteamAccount: Bool, isCompatibleVersion: Bool) {
+        self.id = id
+        self.name = name
+        self.price = price
+        self.priceWithDiscount = priceWithDiscount
+        self.tariffId = tariffId
+        self.cpu = cpu
+        self.gpu = gpu
+        self.saveSupport = saveSupport
+        self.needSteamAccount = needSteamAccount
+        self.isCompatibleVersion = isCompatibleVersion
+    }
+
+    /// Есть ли на компе облачные сейвы для игры `gameId`.
+    public func supportsSaves(gameId: Int) -> Bool {
+        guard let saveSupport = saveSupport, !saveSupport.isEmpty else { return false }
+        return saveSupport.split(separator: ";").contains { $0.trimmingCharacters(in: .whitespaces) == String(gameId) }
+    }
+
+    /// Цена для показа: со скидкой, если есть.
+    public var displayPrice: Double? { priceWithDiscount ?? price }
+
+    public static func parse(_ json: JSON) -> FogplayComputer? {
+        let id = json["id"]?.stringValue ?? json["id"]?.intValue.map(String.init)
+        let tariff = json["tariff_id"]?.stringValue ?? json["tariff_id"]?.intValue.map(String.init)
+        guard let id = id, let tariff = tariff,
+              let computerId = Int(id), let tariffId = Int(tariff) else { return nil }
+        return FogplayComputer(
+            id: computerId,
+            name: json["name"]?.stringValue ?? "?",
+            price: json["price"]?.doubleValue,
+            priceWithDiscount: json["price_with_discount"]?.doubleValue,
+            tariffId: tariffId,
+            cpu: json["cpu"]?.stringValue,
+            gpu: json["gpu"]?.stringValue,
+            saveSupport: json["save_support"]?.stringValue,
+            needSteamAccount: json["need_steam_account"]?.boolValue ?? false,
+            isCompatibleVersion: json["is_compatible_version"]?.boolValue ?? true
+        )
+    }
+
+    /// Компьютеры из ответа: либо массив, либо `{computers: [...]}`.
+    public static func parseArray(_ json: JSON) -> [FogplayComputer] {
+        var items: [JSON] = []
+        if case .array(let array) = json {
+            items = array
+        } else if let computers = json["computers"], case .array(let array) = computers {
+            items = array
+        } else if let data = json["data"], case .array(let array) = data {
+            items = array
+        } else if let data = json["data"], let computers = data["computers"],
+                  case .array(let array) = computers {
+            items = array
+        }
+        return items.compactMap { parse($0) }
+    }
+}
+
+/// Активная сессия из `GET /api/order/get-active-sessions/`
+/// (`ru.mts.fogplay.api.model.FogplaySession`: `hash`, `computer_name`).
+public struct FogplaySession: Equatable, Identifiable {
+    public let hash: String
+    public let computerName: String?
+
+    public init(hash: String, computerName: String?) {
+        self.hash = hash
+        self.computerName = computerName
+    }
+
+    public static func parse(_ json: JSON) -> FogplaySession? {
+        guard let hash = json["hash"]?.stringValue, !hash.isEmpty else { return nil }
+        return FogplaySession(hash: hash, computerName: json["computer_name"]?.stringValue)
+    }
+
+    public static func parseArray(_ json: JSON) -> [FogplaySession] {
+        var items: [JSON] = []
+        if case .array(let array) = json {
+            items = array
+        } else if let data = json["data"], case .array(let array) = data {
+            items = array
+        } else if let sessions = json["sessions"], case .array(let array) = sessions {
+            items = array
+        }
+        return items.compactMap { parse($0) }
+    }
+}
+
 public struct CreateOrderRequest: Equatable {
     public let computerId: Int
     public let tariffId: Int

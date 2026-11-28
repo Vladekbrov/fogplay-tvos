@@ -231,8 +231,12 @@ public struct APIClient {
 
     /// `GET api/content/computer/` — список компьютеров. `app` и `version`
     /// обязательны для сервера (см. `Endpoint.computers`).
-    public func computers(app: String? = nil, version: String? = nil, gameId: Int? = nil) async throws -> JSON {
-        try await perform(.computers(app: app, version: version, gameId: gameId))
+    public func computers(app: String? = nil, version: String? = nil, gameId: Int? = nil,
+                          save: Int? = nil, steamacc: Int? = nil,
+                          hasStoreAccount: Int? = nil) async throws -> JSON {
+        try await perform(.computers(app: app, version: version, gameId: gameId,
+                                     save: save, steamacc: steamacc,
+                                     hasStoreAccount: hasStoreAccount))
     }
 
     public func computerAuto(app: String? = nil, version: String? = nil, gameId: Int) async throws -> JSON {
@@ -251,9 +255,13 @@ public struct APIClient {
         OrderStatusResponse.parse(try await perform(.orderStatus(id: id)))
     }
 
-    public func activeSessions() async throws -> JSON { try await perform(.activeSessions()) }
+    public func activeSessions() async throws -> [FogplaySession] {
+        FogplaySession.parseArray(try await perform(.activeSessions()))
+    }
 
-    public func finishSession() async throws -> SuccessResponse {
-        SuccessResponse.parse(try await perform(.finishSession()))
+    /// `POST /api/order/finish-session/?hash=` — завершить сессию и освободить
+    /// занятый ею компьютер.
+    public func finishSession(hash: String) async throws -> SuccessResponse {
+        SuccessResponse.parse(try await perform(.finishSession(hash: hash)))
     }
 }
