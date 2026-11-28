@@ -319,6 +319,16 @@ extension RemotePlaySession: StompChannelDelegate {
 
     public func stompChannel(_ channel: StompChannel, didDisconnectWithError error: Error?) {
         if state != .finished, state != .disconnecting {
+            if let error, error.isSessionCancellation {
+                // Отмена сетевой операции (приложение ушло в фон, система
+                // отменила задачу) — не ошибка сервера и не повод ронять
+                // сессию с ошибкой на экране.
+                AppLogger.shared.warning(
+                    "signaling: операция отменена (\(error)) — сессию не роняем",
+                    category: LogCategory.signaling
+                )
+                return
+            }
             AppLogger.shared.warning("signaling disconnected: \(error.map { "\($0)" } ?? "clean close")", category: LogCategory.signaling)
             fail(error.map { "\($0)" } ?? "STOMP disconnected")
         }
@@ -391,6 +401,13 @@ extension RemotePlaySession: RTCClientDelegate {
     }
 
     public func rtcClient(_ client: RTCClient, didFailWithError error: Error) {
+        if error.isSessionCancellation {
+            AppLogger.shared.warning(
+                "rtc: операция отменена (\(error)) — сессию не роняем",
+                category: LogCategory.rtc
+            )
+            return
+        }
         AppLogger.shared.error("rtc error: \(error)", category: LogCategory.rtc)
         fail("RTC error: \(error)")
     }

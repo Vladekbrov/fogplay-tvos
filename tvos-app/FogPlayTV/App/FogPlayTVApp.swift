@@ -13,6 +13,11 @@ struct FogPlayTVApp: App {
 /// Корневой экран: выбор экрана по фазе сессии.
 struct RootView: View {
     @StateObject private var controller: SessionController
+    // Приложение уходит в фон (на tvOS — нажатие Menu/Home): система
+    // отменит сетевые задачи, трансляция умрёт в любом случае. Завершаем
+    // сессию сами и чисто, чтобы возврат был в меню, а не мёртвый стрим
+    // с ошибкой «Operation canceled» на экране.
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let factory: () -> RTCClient = {
@@ -37,5 +42,10 @@ struct RootView: View {
             }
         }
         .environmentObject(controller)
+        .onChange(of: scenePhase) { phase in
+            if phase == .background {
+                controller.stopStream()
+            }
+        }
     }
 }
