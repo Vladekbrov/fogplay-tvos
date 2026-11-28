@@ -62,7 +62,6 @@ jobs:
           xcodebuild build \
             -project FogPlayTV.xcodeproj \
             -scheme FogPlayTV \
-            -sdk appletvsimulator \
             -destination 'generic/platform=tvOS Simulator' \
             -configuration Debug \
             -derivedDataPath "$RUNNER_TEMP/dd" \
