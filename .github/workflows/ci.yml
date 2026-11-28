@@ -58,41 +58,43 @@ jobs:
       - name: Build for the tvOS simulator
         working-directory: tvos-app
         run: |
+          set -e
           xcodebuild build \
             -project FogPlayTV.xcodeproj \
             -scheme FogPlayTV \
             -sdk appletvsimulator \
             -destination 'generic/platform=tvOS Simulator' \
             -configuration Debug \
-            CODE_SIGNING_ALLOWED=NO \
-            | xcpretty || true
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO
 
-      - name: Boot simulator and install the app
+      - name: Boot simulator, install, launch, screenshot
         run: |
-          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c "
-          import json,sys
-          d=json.load(sys.stdin)
-          for rt,devs in d['devices'].items():
-              if 'tvOS' not in rt: continue
-              for dv in devs:
-                  if 'Apple TV' in dv['name']:
-                      print(dv['udid']); break
+          set -e
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          for runtime, devices in data['devices'].items():
+              if 'tvOS' not in runtime:
+                  continue
+              for device in devices:
+                  if 'Apple TV' in device['name'] and device.get('isAvailable', True):
+                      print(device['udid'])
+                      sys.exit(0)
+          sys.exit(1)
           ")
-          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$SIM_UDID" || true
-          open -a Simulator || true
-          sleep 20
-          APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'FogPlayTV.app' -path '*Debug-appletvsimulator*' | head -1)
-          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo "simulator udid: $UDID"
+          xcrun simctl boot "$UDID" || true
+          sleep 15
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug-appletvsimulator/FogPlayTV.app"
+          test -d "$APP"
           xcrun simctl install booted "$APP"
-
-      - name: Launch and screenshot
-        run: |
-          xcrun simctl launch booted ru.mts.fogplay.tvos.8VJY4TWPFV || true
+          xcrun simctl launch booted ru.mts.fogplay.tvos || true
           sleep 8
           mkdir -p screenshots
-          xcrun simctl io booted screenshot screenshots/tvos-login.png
-          xcrun simctl io booted screenshot screenshots/tvos-login-2.png
+          xcrun simctl io booted screenshot screenshots/tvos-01.png
+          sleep 3
+          xcrun simctl io booted screenshot screenshots/tvos-02.png
 
       - uses: actions/upload-artifact@v4
         with:
