@@ -51,7 +51,7 @@ jobs:
   # xcodebuild всё равно собирает tvOS arm64, хост только компилирует.
   build-tvos-app:
     name: Build tvOS app
-    runs-on: macos-15-intel
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
