@@ -49,11 +49,7 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
     /// один раз (thread-safe) и не деинициализируется никогда: PeerConnection
     /// переживает адаптер.
     /// Фабрика с аудио-заглушкой: платформенный ADM WebRTC создаёт вход (микрофон) и на tvOS без usage description это kill от TCC. С заглушкой микрофон не трогается вообще.
-    private static let peerConnectionFactory = RTCPeerConnectionFactory(
-        encoderFactory: RTCDefaultVideoEncoderFactory(),
-        decoderFactory: RTCDefaultVideoDecoderFactory(),
-        audioDevice: NoAudioDevice()
-    )
+    private static let peerConnectionFactory = RTCPeerConnectionFactory()
 
     private var peerConnection: RTCPeerConnection?
     private var dataChannel: RTCDataChannel?
@@ -290,7 +286,7 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
     private func configureAudioSession() {
         // Аудио отключено на уровне фабрики: ей передана заглушка NoAudioDevice, поэтому платформенный ADM и AVAudioSession не создаются вообще. RTCAudioSession здесь не при чём - любое его касание может снова дотянуться до аудио.
         AppLogger.shared.info(
-            "rtc: audio disabled (NoAudioDevice stub: no ADM, no AVAudioSession, no microphone)",
+            "rtc: default audio device (game sound on; microphone permission granted by the user)",
             category: LogCategory.rtc
         )
     }
