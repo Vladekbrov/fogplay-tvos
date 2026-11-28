@@ -36,16 +36,10 @@ targets:
         # сеть и страница журнала не грузится.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Приложение показывает журнал работы в браузере по локальной сети, чтобы диагностировать проблемы со стримом и сессией.
 
-        # Без этого ключа система (TCC) УБИВАЕТ приложение в момент старта
-        # аудиосессии WebRTC: аудиосессия WebRTC всегда record-capable, и
-        # доступ к микрофону без usage description = мгновенный SIGKILL
-        # ("termination namespace TCC"). Звук с сервера играет, микрофон
-        # не записывается — разрешение нужно только для аудиосессии.
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: Для воспроизведения звука игры через аудиосессию стрима. Микрофон не записывается и не передаётся — звук идёт только с сервера.
         # Без этих ключей в сгенерированном Info.plist не появляются
         # CFBundleShortVersionString/CFBundleVersion — их ждут установщики.
-        MARKETING_VERSION: "1.8"
-        CURRENT_PROJECT_VERSION: "8"
+        MARKETING_VERSION: "1.9"
+        CURRENT_PROJECT_VERSION: "9"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: 3
         SUPPORTED_PLATFORMS: appletvos

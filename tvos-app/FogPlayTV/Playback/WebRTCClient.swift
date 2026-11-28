@@ -1,7 +1,6 @@
 #if canImport(WebRTC)
 import Foundation
 import UIKit
-import AVFoundation
 import WebRTC
 import FogPlayCore
 
@@ -283,27 +282,20 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
         peerConnection = nil
     }
 
-    /// Аудио — только приём (`PROTOCOL.md` §6: на tvOS `audioDeviceModule`
-    /// отключён, но `AVAudioSession` должна быть сконфигурирована приложением:
-    /// активация сессии без категории — падение на tvOS).
-    ///
-    /// Запрещаем WebRTC самому трогать `AVAudioSession`
-    /// (`useManualAudioSession`) и настраиваем playback-only сами. Повторный
-    /// вызов идемпотентен: `setActive:` в `RTCAudioSession` refcount'ный.
     private func configureAudioSession() {
+        // Микрофон не нужен принципиально. Звук игры шёл бы через VoIP audio unit WebRTC, а этот unit всегда record-capable: на tvOS это доступ к микрофону, промпт пользователю и (без usage description) kill от TCC - приложение падало ровно на старте стрима.
+        //
+        // RTCAudioSession.h: useManualAudio = YES - "WebRTC will not
+        // initialize the audio unit automatically when an audio track is
+        // ready"; isAudioEnabled = NO - "the VoIP audio unit used by WebRTC
+        // will be stopped and uninitialized". Вместе: unit не создаётся никогда, микрофон не трогается, разрешение не нужно. Видео не зависит от аудио.
         let session = RTCAudioSession.sharedInstance()
         session.useManualAudio = true
-        session.lockForConfiguration()
-        defer { session.unlockForConfiguration() }
-        do {
-            try session.session.setCategory(.playback)
-            try session.setActive(true)
-            session.isAudioEnabled = true
-            AppLogger.shared.info("rtc: audio session configured (playback only)", category: LogCategory.rtc)
-        } catch {
-            // Не пишем ошибку наружу: без звука стрим всё равно работает.
-            AppLogger.shared.warning("rtc: audio session not configured (\(error)) — audio is silent, video is unaffected", category: LogCategory.rtc)
-        }
+        session.isAudioEnabled = false
+        AppLogger.shared.info(
+            "rtc: audio unit disabled (no microphone access, video unaffected)",
+            category: LogCategory.rtc
+        )
     }
 
     private func createAnswer() {
