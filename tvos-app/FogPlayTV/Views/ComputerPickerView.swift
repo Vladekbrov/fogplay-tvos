@@ -86,7 +86,7 @@ struct ComputerPickerView: View {
     private var autoTiersSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Быстрый выбор")
-                .font(.headline)
+                .font(.title3)
 
             HStack(spacing: 24) {
                 tierCard(
@@ -118,16 +118,16 @@ struct ComputerPickerView: View {
                 .font(.title2)
                 .foregroundStyle(.secondary)
             Text(title)
-                .font(.headline)
+                .font(.title3)
             Text(subtitle)
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .frame(height: 34, alignment: .topLeading)
 
             if let candidate = candidate {
                 Text("\(candidate.price ?? "?") ₽/час")
-                    .font(.title3)
+                    .font(.title2)
                     .bold()
                 Button("Начать игру") {
                     controller.startStream(game, auto: candidate,
@@ -152,18 +152,18 @@ struct ComputerPickerView: View {
     private var activeSessionsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Занятые компьютеры — активные сессии")
-                .font(.headline)
+                .font(.title3)
             Text("Можно освободить, не начиная новую: завершение сессии вернёт компьютер в список.")
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
 
             ForEach(controller.activeSessions) { session in
                 HStack(spacing: 20) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(session.computerName ?? "компьютер")
-                            .font(.headline)
+                            .font(.title3)
                         Text("сессия \(session.hash.prefix(10))…")
-                            .font(.caption)
+                            .font(.callout)
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 16)
@@ -224,7 +224,7 @@ struct ComputerPickerView: View {
     private var computersSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Серверы: \(controller.computers.count)")
-                .font(.headline)
+                .font(.title3)
 
             ForEach(controller.computers) { computer in
                 Button {
@@ -243,9 +243,9 @@ struct ComputerPickerView: View {
             if let description = game.description, !description.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Описание")
-                        .font(.headline)
+                        .font(.title3)
                     Text(description)
-                        .font(.body)
+                        .font(.title3)
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -257,7 +257,7 @@ struct ComputerPickerView: View {
         HStack(spacing: 24) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Сервер: \(computer.name)")
-                    .font(.headline)
+                    .font(.title3)
 
                 HStack(spacing: 12) {
                     if let ping = computer.bestPing {
@@ -279,9 +279,9 @@ struct ComputerPickerView: View {
 
             VStack(alignment: .trailing, spacing: 8) {
                 Text(priceText(computer))
-                    .font(.headline)
+                    .font(.title3)
                 Text("Играть")
-                    .font(.caption)
+                    .font(.callout)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 6)
                     .background(.blue, in: Capsule())

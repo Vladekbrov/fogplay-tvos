@@ -28,6 +28,7 @@ struct LibraryTabView: View {
                     }
                     Text(controller.libraryStatusText.isEmpty
                          ? "Библиотека пуста" : controller.libraryStatusText)
+                        .font(.title3)
                         .foregroundStyle(.secondary)
                         .focusable(true)
                 }

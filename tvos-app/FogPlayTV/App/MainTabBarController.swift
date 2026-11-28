@@ -23,6 +23,17 @@ final class MainTabBarController: UITabBarController {
             tab(SessionsTabView(), title: "Компьютеры", image: "desktopcomputer", tag: 2),
             tab(ProfileTabView(), title: "Профиль", image: "person.crop.circle", tag: 3)
         ]
+
+        // TAB-06: выбранный пункт запоминается между запусками.
+        let saved = UserDefaults.standard.integer(forKey: "mainTab")
+        if saved > 0, saved < (viewControllers?.count ?? 0) {
+            selectedIndex = saved
+        }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        UserDefaults.standard.set(selectedIndex, forKey: "mainTab")
     }
 
     private func tab<V: View>(_ root: V, title: String, image: String, tag: Int) -> UIHostingController {

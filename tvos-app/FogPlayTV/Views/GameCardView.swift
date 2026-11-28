@@ -13,12 +13,12 @@ struct GameCardView: View {
             VStack(alignment: .leading, spacing: 8) {
                 cover
                 Text(game.name)
-                    .font(.callout)
+                    .font(.title)
                     .fontWeight(.semibold)
-                    .lineLimit(2)
+                    .lineLimit(3)
                     .multilineTextAlignment(.leading)
                 Text(priceLabel)
-                    .font(.caption)
+                    .font(.title3)
                     .foregroundStyle(.secondary)
             }
             .padding(8)
@@ -82,7 +82,7 @@ struct GameCardView: View {
         Image(systemName: icon)
             .font(.caption2)
             .foregroundStyle(tint)
-            .padding(5)
-            .background(.black.opacity(0.55), in: Circle())
+            .padding(7)
+            .background(.black.opacity(0.6), in: Circle())
     }
 }

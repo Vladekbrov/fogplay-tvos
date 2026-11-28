@@ -16,13 +16,13 @@ struct ProfileTabView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Профиль")
-                            .font(.title2)
+                            .font(.largeTitle)
                             .bold()
                             .focusable(true)
                         Text(controller.phoneNumber.isEmpty
                              ? "номер не сохранён"
                              : "+\(controller.phoneNumber)")
-                            .font(.title3)
+                            .font(.title)
                             .foregroundStyle(.secondary)
                             .focusable(true)
                     }
@@ -43,7 +43,7 @@ struct ProfileTabView: View {
 
                 if let url = controller.logURL {
                     Text("Журнал диагностики: \(url)")
-                        .font(.caption)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                         .focusable(true)
                 }

@@ -39,6 +39,7 @@ struct GamesTabView: View {
                     .foregroundStyle(.secondary)
             } else {
                 Text(controller.statusText.isEmpty ? "Каталог пуст" : controller.statusText)
+                    .font(.title3)
                     .foregroundStyle(.secondary)
                     .focusable(true)
             }

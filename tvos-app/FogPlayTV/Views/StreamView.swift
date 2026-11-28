@@ -49,6 +49,7 @@ struct StreamView: View {
             Text(title)
                 .foregroundStyle(.secondary)
             Text(value)
+                .font(.title3)
                 .bold()
         }
     }
@@ -62,7 +63,7 @@ struct StreamView: View {
 
             VStack(spacing: 28) {
                 Text("Сессия")
-                    .font(.title2)
+                    .font(.largeTitle)
                     .bold()
 
                 Button(controller.metricsEnabled ? "Метрики на экране: вкл" : "Метрики на экране: выкл") {

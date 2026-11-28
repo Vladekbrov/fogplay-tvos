@@ -10,7 +10,7 @@ struct SessionsTabView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 Text("Занятые компьютеры")
-                    .font(.title2)
+                    .font(.largeTitle)
                     .bold()
                     .focusable(true)
 
@@ -28,9 +28,9 @@ struct SessionsTabView: View {
                         HStack(spacing: 24) {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(session.computerName ?? "компьютер")
-                                    .font(.headline)
+                                    .font(.title3)
                                 Text("сессия \(session.hash.prefix(12))…")
-                                    .font(.caption)
+                                    .font(.callout)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 20)
