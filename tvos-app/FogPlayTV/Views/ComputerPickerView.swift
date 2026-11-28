@@ -200,8 +200,13 @@ struct ComputerPickerView: View {
             Text(title)
                 .frame(width: 280, alignment: .leading)
             ForEach(SessionController.ComputerFilter.allCases, id: \.self) { filter in
-                Button(filter.label) { onPick(filter) }
-                    .buttonStyle(selection == filter ? .borderedProminent : .bordered)
+                if selection == filter {
+                    Button(filter.label) { onPick(filter) }
+                        .buttonStyle(.borderedProminent)
+                } else {
+                    Button(filter.label) { onPick(filter) }
+                        .buttonStyle(.bordered)
+                }
             }
         }
     }

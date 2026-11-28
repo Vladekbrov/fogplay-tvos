@@ -158,7 +158,7 @@ public struct LogoutRequest: Equatable {
 // MARK: - Каталог
 
 /// Игра (`FogplayGame`).
-public struct FogplayGame: Equatable {
+public struct FogplayGame: Equatable, Identifiable {
     public let id: Int
     public let name: String
     public let minPrice: Double?
