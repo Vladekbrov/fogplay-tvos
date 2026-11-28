@@ -246,7 +246,7 @@ public struct FogplayComputer: Equatable, Identifiable {
 
     private static func parsePings(_ json: JSON?) -> [String: Int] {
         guard case .object(let pairs) = json else { return [:] }
-        var result: [String: Int] = [:]]
+        var result: [String: Int] = [:]
         for (key, value) in pairs {
             if let ms = value.intValue { result[key] = ms }
         }
