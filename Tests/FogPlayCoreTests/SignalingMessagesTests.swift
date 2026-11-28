@@ -132,4 +132,37 @@ final class SignalingMessagesTests: XCTestCase {
         XCTAssertThrowsError(try ServerSignalingMessage.parse("not json"))
         XCTAssertThrowsError(try ServerSignalingMessage.parse("{\"data\":\"x\"}"))
     }
+
+    // MARK: - Пустой data не убивает сессию (Android lh/c0.java молча игнорирует)
+
+    func testEmptyDataCandidateIsIgnored() {
+        let parsed = try? ServerSignalingMessage.parse("{\"id\":\"candidate\",\"data\":\"\"}")
+        guard case .ignored(let id, let reason)? = parsed else { return XCTFail("expected ignored, got \(String(describing: parsed))") }
+        XCTAssertEqual(id, "candidate")
+        XCTAssertTrue(reason.contains("end of candidates"))
+    }
+
+    func testMissingDataCandidateIsIgnored() {
+        let parsed = try? ServerSignalingMessage.parse("{\"id\":\"candidate\"}")
+        guard case .ignored(let id, _)? = parsed else { return XCTFail("expected ignored, got \(String(describing: parsed))") }
+        XCTAssertEqual(id, "candidate")
+    }
+
+    func testEmptyDataOfferIsIgnored() {
+        let parsed = try? ServerSignalingMessage.parse("{\"id\":\"offer\",\"data\":\"\"}")
+        guard case .ignored(let id, _)? = parsed else { return XCTFail("expected ignored, got \(String(describing: parsed))") }
+        XCTAssertEqual(id, "offer")
+    }
+
+    func testEmptyDataInitIsIgnored() {
+        let parsed = try? ServerSignalingMessage.parse("{\"id\":\"init\",\"data\":\"\"}")
+        guard case .ignored(let id, _)? = parsed else { return XCTFail("expected ignored, got \(String(describing: parsed))") }
+        XCTAssertEqual(id, "init")
+    }
+
+    func testOfferWithoutDataKeyIsIgnored() {
+        let parsed = try? ServerSignalingMessage.parse("{\"id\":\"offer\"}")
+        guard case .ignored(let id, _)? = parsed else { return XCTFail("expected ignored, got \(String(describing: parsed))") }
+        XCTAssertEqual(id, "offer")
+    }
 }

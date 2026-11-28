@@ -145,6 +145,11 @@ public enum ServerSignalingMessage {
     case connectionInfo(status: String)
     /// Неизвестный тип — клиент MTS логирует и игнорирует.
     case unknown(id: String)
+    /// Сообщение распознано, но действий не требует: пустой `data` у
+    /// `offer`/`candidate` (конец кандидатов) и т.п. Android-клиент
+    /// (`lh/c0.java`) такие сообщения молча игнорирует
+    /// (`if (!data.isEmpty())`) — порт тоже не должен падать.
+    case ignored(id: String, reason: String)
 
     /// Разбор серверного сообщения. Бросает `SignalingError`, если JSON битый.
     public static func parse(_ text: String) throws -> ServerSignalingMessage {
@@ -165,14 +170,18 @@ public enum ServerSignalingMessage {
 
         switch id {
         case "init":
-            guard let data = root["data"]?.stringValue else {
-                throw SignalingError.missingField("data")
+            guard let data = root["data"]?.stringValue, !data.isEmpty else {
+                // Android при пустом data показывает ошибку, но сессию не
+                // рвёт; обработать пустой init нечем — игнорируем.
+                return .ignored(id: "init", reason: "empty data")
             }
             return .init_(iceServers: try parseIceServers(data))
 
         case "offer":
             guard let data = root["data"]?.stringValue, !data.isEmpty else {
-                throw SignalingError.missingField("data")
+                // Android (`lh/c0.java`): `if (!string2.isEmpty())` —
+                // пустой offer молча игнорируется.
+                return .ignored(id: "offer", reason: "empty data")
             }
             let decoded = try decodeBase64JSON(data)
             guard let type = decoded["type"]?.stringValue,
@@ -183,7 +192,9 @@ public enum ServerSignalingMessage {
 
         case "candidate":
             guard let data = root["data"]?.stringValue, !data.isEmpty else {
-                throw SignalingError.missingField("data")
+                // Пустой candidate = конец кандидатов (end-of-candidates).
+                // Android такие сообщения тоже молча пропускает.
+                return .ignored(id: "candidate", reason: "empty data (end of candidates)")
             }
             let decoded = try decodeBase64JSON(data)
             guard let candidate = decoded["candidate"]?.stringValue else {

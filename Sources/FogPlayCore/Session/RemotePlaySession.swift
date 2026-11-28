@@ -266,6 +266,12 @@ public final class RemotePlaySession {
             // Android логирует "Unknown message type: <id>" и продолжает.
             AppLogger.shared.warning("← signaling: неизвестное сообщение от сервера", category: LogCategory.signaling)
             break
+
+
+        case .ignored(let id, let reason):
+            // Пустой data у offer/candidate и т.п. - Android молча пропускает.
+            AppLogger.shared.debug("signaling: \(id) проигнорирован (\(reason))", category: LogCategory.signaling)
+            break
         }
     }
 }
@@ -299,7 +305,15 @@ extension RemotePlaySession: StompChannelDelegate {
             }
             handleServerMessage(message)
         } catch {
-            fail("Server message parsing error: \(error)")
+            // Android (`lh/c0.java`) на неразоборном сообщении логирует
+            // ошибку, но НЕ рвёт ни сессию, ни соединение. Порт делал
+            // fail() — из-за этого рабочая трансляция убивалась одним
+            // неожиданным сообщением (например, пустой candidate
+            // после согласования WebRTC).
+            AppLogger.shared.error(
+                "signaling: неразоборное сообщение (\(error)): \(String(body.prefix(300)))",
+                category: LogCategory.signaling
+            )
         }
     }
 
