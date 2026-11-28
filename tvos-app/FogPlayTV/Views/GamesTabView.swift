@@ -6,18 +6,21 @@ struct GamesTabView: View {
     @EnvironmentObject private var controller: SessionController
     @State private var pickerGame: FogplayGame?
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 20), count: 6)
+    private let columns = Array(
+        repeating: GridItem(.flexible(), spacing: Design.gridSpacing),
+        count: Design.catalogColumns
+    )
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: 24) {
+            LazyVGrid(columns: columns, spacing: Design.gridSpacing) {
                 ForEach(controller.games, id: \.id) { game in
                     GameCardView(game: game) {
                         pickerGame = game
                     }
                 }
             }
-            .padding(.horizontal, 60)
+            .padding(.horizontal, Design.safeInset)
             .padding(.vertical, 24)
         }
         .overlay {
@@ -36,10 +39,11 @@ struct GamesTabView: View {
             if controller.isBusy {
                 ProgressView()
                 Text("Загружаем каталог…")
+                    .font(Design.body)
                     .foregroundStyle(.secondary)
             } else {
                 Text(controller.statusText.isEmpty ? "Каталог пуст" : controller.statusText)
-                    .font(.title3)
+                    .font(Design.body)
                     .foregroundStyle(.secondary)
                     .focusable(true)
             }
