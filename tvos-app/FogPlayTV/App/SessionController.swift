@@ -49,6 +49,11 @@ public final class SessionController: ObservableObject {
 
     @Published public private(set) var phase: Phase = .login
     @Published public private(set) var games: [FogplayGame] = []
+    /// Игры «Моей библиотеки» (`GET /api/content/library/`).
+    @Published public private(set) var libraryGames: [FogplayGame] = []
+    @Published public private(set) var libraryStatusText: String = ""
+    /// Номер телефона профиля (показывается в «Профиле»).
+    @Published public private(set) var phoneNumber: String = ""
     @Published public private(set) var statusText: String = ""
     @Published public private(set) var errorText: String?
     @Published public private(set) var stats: StreamStats = StreamStats()
@@ -100,6 +105,8 @@ public final class SessionController: ObservableObject {
     /// `deinit`: `Timer.scheduledTimer` живёт в run loop до конца процесса.
     private var logServerTimer: Timer?
     private var pingTimer: Timer?
+    /// Библиотека уже загружена — не грузим повторно при каждом входе.
+    private var libraryLoaded = false
     private var metricsTimer: Timer?
     /// Время отправки пингов (ts -> момент отправки) для измерения RTT.
     private var lastPingSentAt: [Int64: TimeInterval] = [:]
@@ -368,6 +375,7 @@ public func testLogServer() {
                 switch response.form {
                 case "otp":
                     self.phase = .otp(phone: digits)
+                    self.phoneNumber = digits
                     self.statusText = "Код отправлен по SMS"
                 case "captcha":
                     self.errorText = "Сервер запросил капчу — в порте она не поддерживается"
@@ -425,6 +433,9 @@ public func testLogServer() {
         stopStream()
         auth.clear()
         games = []
+        libraryGames = []
+        libraryLoaded = false
+        phoneNumber = ""
         selectedGame = nil
         statusText = ""
         errorText = nil
@@ -435,6 +446,34 @@ public func testLogServer() {
     public func clearError() {
         onMain { [weak self] in
             self?.errorText = nil
+        }
+    }
+
+    // MARK: - Библиотека
+
+    /// «Моя библиотека»: `GET /api/content/library/` со всеми страницами.
+    public func loadLibrary() {
+        guard !libraryLoaded else { return }
+        isBusy = true
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
+            do {
+                var all: [FogplayGame] = []
+                var page = 1
+                while page <= 20 {
+                    let batch = try await self.api.library(page: page)
+                    all.append(contentsOf: batch)
+                    if batch.isEmpty { break }
+                    page += 1
+                }
+                self.libraryGames = all
+                self.libraryLoaded = true
+                self.libraryStatusText = all.isEmpty ? "Библиотека пуста" : "Игр: \(all.count)"
+                self.isBusy = false
+            } catch {
+                self.isBusy = false
+                self.libraryStatusText = "Не удалось загрузить библиотеку"
+            }
         }
     }
 
@@ -450,10 +489,10 @@ public func testLogServer() {
                 // с геймпадом).
                 var all: [FogplayGame] = []
                 var page = 1
-                while page <= 10 {
-                    let batch = try await self.api.games(page: page)
+                while page <= 20 {
+                    let batch = try await self.api.games(page: page, pageSize: 60)
                     all.append(contentsOf: batch)
-                    if batch.count < 50 { break }
+                    if batch.isEmpty { break }
                     page += 1
                 }
                 self.games = all

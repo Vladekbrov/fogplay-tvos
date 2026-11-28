@@ -44,7 +44,7 @@ struct RootView: View {
             case .login, .otp:
                 LoginView()
             case .catalog:
-                CatalogView()
+                MainMenuView()
             case .connecting, .streaming:
                 StreamView()
             }
