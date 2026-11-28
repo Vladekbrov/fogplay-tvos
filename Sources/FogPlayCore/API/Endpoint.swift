@@ -153,13 +153,15 @@ public extension APIEndpoint {
     // с обязательными @Query("app"), @Query("version"), @Query("game_id")
     // и @Query("no_cache").
     static func computerAuto(app: String? = nil, version: String? = nil, gameId: Int,
-                             noCache: Int = 1, turnIp: String? = nil) -> APIEndpoint {
+                             noCache: Int = 1, turnIp: String? = nil,
+                             steamacc: Int? = nil) -> APIEndpoint {
         var query: [(String, String?)] = [
             ("app", app),
             ("version", version),
             ("game_id", String(gameId)),
             ("no_cache", String(noCache)),
-            ("turnIp", turnIp)
+            ("turnIp", turnIp),
+            ("steamacc", steamacc.map { String($0) })
         ]
         return APIEndpoint(method: .get, path: "api/content/computer-auto/", query: query, requiresAuth: true)
     }

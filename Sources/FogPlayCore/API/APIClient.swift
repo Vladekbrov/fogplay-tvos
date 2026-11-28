@@ -239,8 +239,10 @@ public struct APIClient {
                                      hasStoreAccount: hasStoreAccount))
     }
 
-    public func computerAuto(app: String? = nil, version: String? = nil, gameId: Int) async throws -> JSON {
-        try await perform(.computerAuto(app: app, version: version, gameId: gameId))
+    public func computerAuto(app: String? = nil, version: String? = nil, gameId: Int,
+                             steamacc: Int? = nil) async throws -> AutoCandidates {
+        AutoCandidates.parse(try await perform(.computerAuto(app: app, version: version,
+                                                             gameId: gameId, steamacc: steamacc)))
     }
 
     public func stunServers() async throws -> JSON { try await perform(.stunServers()) }

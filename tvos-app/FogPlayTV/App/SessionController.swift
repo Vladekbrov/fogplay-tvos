@@ -74,6 +74,9 @@ public final class SessionController: ObservableObject {
     /// Фильтры списка компьютеров: облачные сейвы / свой Steam-аккаунт.
     @Published public private(set) var savesFilter: ComputerFilter = .any
     @Published public private(set) var steamFilter: ComputerFilter = .any
+    /// Три плитки авто-подбора, как на сайте (лучшая цена / выбор геймеров /
+    /// мощный).
+    @Published public private(set) var autoCandidates: AutoCandidates?
     @Published public private(set) var streamMetrics = StreamMetrics()
     /// Масштаб видео: true - на весь экран, false - по рамке.
     @Published public private(set) var videoFill = true
@@ -481,6 +484,19 @@ public func testLogServer() {
         }
     }
 
+    /// Загрузка трёх плиток авто-подбора (`/api/content/computer-auto/`).
+    public func loadAutoCandidates(gameId: Int) {
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
+            if let candidates = try? await self.api.computerAuto(
+                gameId: gameId,
+                steamacc: self.steamFilter.apiValue
+            ) {
+                self.autoCandidates = candidates
+            }
+        }
+    }
+
     public func setSavesFilter(_ filter: ComputerFilter) {
         onMain { [weak self] in self?.savesFilter = filter }
     }
@@ -541,6 +557,24 @@ public func testLogServer() {
     }
 
     /// Старт стрима на выбранном компьютере (из экрана выбора).
+    /// Старт стрима по кандидату авто-подбора (плитка «Лучшая цена» /
+    /// «Выбор геймеров» / «Мощный» — три списка из computer-auto).
+    public func startStream(_ game: FogplayGame, auto candidate: AutoCandidate, steamAccount: Bool) {
+        let stub = FogplayComputer(
+            id: candidate.computerId,
+            name: "авто-подбор",
+            price: nil,
+            priceWithDiscount: nil,
+            tariffId: candidate.tariffId,
+            cpu: nil,
+            gpu: nil,
+            saveSupport: nil,
+            needSteamAccount: false,
+            isCompatibleVersion: true
+        )
+        startStream(game, computer: stub, steamAccount: steamAccount)
+    }
+
     public func startStream(_ game: FogplayGame, computer: FogplayComputer, steamAccount: Bool) {
         guard canStartStream() else { return }
         AppLogger.shared.info(

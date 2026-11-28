@@ -220,10 +220,12 @@ public struct FogplayComputer: Equatable, Identifiable {
     /// Комп требует привязанный Steam-аккаунт пользователя.
     public let needSteamAccount: Bool
     public let isCompatibleVersion: Bool
+    /// Пинги до turn-серверов: `{turn-msk3_remoteplay_mts_ru: 33, ...}`.
+    public let pings: [String: Int]
 
     public init(id: Int, name: String, price: Double?, priceWithDiscount: Double?,
                 tariffId: Int, cpu: String?, gpu: String?, saveSupport: String?,
-                needSteamAccount: Bool, isCompatibleVersion: Bool) {
+                needSteamAccount: Bool, isCompatibleVersion: Bool, pings: [String: Int] = [:]) {
         self.id = id
         self.name = name
         self.price = price
@@ -234,6 +236,21 @@ public struct FogplayComputer: Equatable, Identifiable {
         self.saveSupport = saveSupport
         self.needSteamAccount = needSteamAccount
         self.isCompatibleVersion = isCompatibleVersion
+    }
+
+    /// Лучший (минимальный) пинг до серверов; `nil` — нет данных.
+    public var bestPing: Int? {
+        let values = pings.values.filter { $0 > 0 && $0 < 32000 }
+        return values.min()
+    }
+
+    private static func parsePings(_ json: JSON?) -> [String: Int] {
+        guard case .object(let pairs) = json else { return [:] }
+        var result: [String: Int] = [:]]
+        for (key, value) in pairs {
+            if let ms = value.intValue { result[key] = ms }
+        }
+        return result
     }
 
     /// Есть ли на компе облачные сейвы для игры `gameId`.
@@ -260,7 +277,8 @@ public struct FogplayComputer: Equatable, Identifiable {
             gpu: json["gpu"]?.stringValue,
             saveSupport: json["save_support"]?.stringValue,
             needSteamAccount: json["need_steam_account"]?.boolValue ?? false,
-            isCompatibleVersion: json["is_compatible_version"]?.boolValue ?? true
+            isCompatibleVersion: json["is_compatible_version"]?.boolValue ?? true,
+            pings: Self.parsePings(json["ping"])
         )
     }
 
@@ -287,6 +305,8 @@ public struct FogplaySession: Equatable, Identifiable {
     public let hash: String
     public let computerName: String?
 
+    public var id: String { hash }
+
     public init(hash: String, computerName: String?) {
         self.hash = hash
         self.computerName = computerName
@@ -307,6 +327,51 @@ public struct FogplaySession: Equatable, Identifiable {
             items = array
         }
         return items.compactMap { parse($0) }
+    }
+}
+
+/// Кандидат авто-подбора из `GET /api/content/computer-auto/`
+/// (`AutoCandidateResponse`: `id`, `price`, `tariffId`).
+public struct AutoCandidate: Equatable, Identifiable {
+    public let id: Int
+    public let computerId: Int
+    public let price: String?
+    public let tariffId: Int
+
+    public init(id: Int, computerId: Int, price: String?, tariffId: Int) {
+        self.id = id
+        self.computerId = computerId
+        self.price = price
+        self.tariffId = tariffId
+    }
+
+    public static func parse(_ json: JSON) -> AutoCandidate? {
+        let id = json["id"]?.intValue
+        let tariff = json["tariffId"]?.intValue ?? json["tariff_id"]?.intValue
+        guard let id = id, let tariff = tariff else { return nil }
+        return AutoCandidate(id: id, computerId: id, price: json["price"]?.stringValue, tariffId: tariff)
+    }
+}
+
+/// Ответ авто-подбора: три набора — как три плитки на сайте
+/// (лучшая цена / выбор геймеров / мощный).
+public struct AutoCandidates: Equatable {
+    public let minPrice: [AutoCandidate]
+    public let optimum: [AutoCandidate]
+    public let maxPower: [AutoCandidate]
+
+    public init(minPrice: [AutoCandidate], optimum: [AutoCandidate], maxPower: [AutoCandidate]) {
+        self.minPrice = minPrice
+        self.optimum = optimum
+        self.maxPower = maxPower
+    }
+
+    public static func parse(_ json: JSON) -> AutoCandidates {
+        func list(_ key: String) -> [AutoCandidate] {
+            guard case .array(let items) = json[key] else { return [] }
+            return items.compactMap { AutoCandidate.parse($0) }
+        }
+        return AutoCandidates(minPrice: list("minPrice"), optimum: list("optimum"), maxPower: list("maxPower"))
     }
 }
 
