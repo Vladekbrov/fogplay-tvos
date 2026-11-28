@@ -317,6 +317,30 @@ public final class SessionController: ObservableObject {
                 }
                 statusText = "Создаём сессию…"
 
+                AppLogger.shared.info(
+                    "выбран компьютер: id=\(target.computerId) name=\(target.name ?? "?") needSteamAccount=\(target.needSteamAccount)",
+                    category: LogCategory.session
+                )
+
+                // Если активная сессия уже есть — подключаемся к ней вместо
+                // нового заказа: каждый order/create создаёт заказ и списывает
+                // деньги, а сессию можно переиспользовать.
+                if let active = try? await api.activeSessions() {
+                    AppLogger.shared.info(
+                        "get-active-sessions: \(Self.previewJSON(active))",
+                        category: LogCategory.session
+                    )
+                    if let existing = Self.extractSessionId(active) {
+                        AppLogger.shared.info(
+                            "найдена активная сессия \(existing) — подключаюсь к ней",
+                            category: LogCategory.session
+                        )
+                        isBusy = false
+                        connectSignaling(sessionId: existing)
+                        return
+                    }
+                }
+
                 let order = try await api.createOrder(CreateOrderRequest(
                     computerId: target.computerId,
                     tariffId: target.tariffId,
@@ -335,11 +359,51 @@ public final class SessionController: ObservableObject {
 
                 AppLogger.shared.info("order/create OK: orderId=\(order.orderId.map { String($0) } ?? "nil") url=\(order.url ?? "nil") status=\(order.status.map { String($0) } ?? "nil") hasBooked=\(order.hasBooked.map { String($0) } ?? "nil") alreadyBooked=\(order.thisComputerAlreadyBooked.map { String($0) } ?? "nil") error=\(order.error ?? "nil") errorCode=\(order.errorCode ?? "nil") payError=\(order.payError ?? "nil") paymentURL=\(order.paymentURL ?? "nil")", category: LogCategory.session)
 
-                guard let sessionId = order.url, !sessionId.isEmpty else {
-                    throw SessionError.failed(order.error ?? "сервер не вернул session id")
+                if let sessionId = order.url, !sessionId.isEmpty {
+                    isBusy = false
+                    connectSignaling(sessionId: sessionId)
+                    return
                 }
-                isBusy = false
-                connectSignaling(sessionId: sessionId)
+
+                // Заказ создан, но session id не пришёл. Опрашиваем статус
+                // заказа: сессия может выделяться асинхронно, её идентификатор
+                // приходит в url/hash ответа order/status.
+                AppLogger.shared.info(
+                    "order/create без url (orderId=\(order.orderId.map { String($0) } ?? "nil"), status=\(order.status.map { String($0) } ?? "nil")) — опрашиваю order/status",
+                    category: LogCategory.session
+                )
+                var resolvedSessionId: String?
+                if let orderId = order.orderId {
+                    for attempt in 1...20 {
+                        try await Task.sleep(for: .seconds(2))
+                        guard let st = try? await api.orderStatus(id: orderId) else { continue }
+                        AppLogger.shared.info(
+                            "order/status #\(attempt): id=\(st.id.map { String($0) } ?? "nil") status=\(st.status.map { String($0) } ?? "nil") hash=\(st.hash ?? "nil") remainSeconds=\(st.remainSeconds.map { String($0) } ?? "nil") foundCancel=\(st.foundCancel.map { String($0) } ?? "nil") url=\(st.url ?? "nil")",
+                            category: LogCategory.session
+                        )
+                        if let foundCancel = st.foundCancel, foundCancel { break }
+                        if let url = st.url, !url.isEmpty {
+                            resolvedSessionId = url
+                            break
+                        }
+                        if let hash = st.hash, !hash.isEmpty {
+                            AppLogger.shared.info(
+                                "order/status: url нет — пробую hash как sessionId",
+                                category: LogCategory.session
+                            )
+                            resolvedSessionId = hash
+                            break
+                        }
+                    }
+                }
+
+                if let sessionId = resolvedSessionId {
+                    isBusy = false
+                    connectSignaling(sessionId: sessionId)
+                    return
+                }
+
+                throw SessionError.failed(Self.noSessionReason(order: order, computer: target))
             } catch {
                 isBusy = false
                 AppLogger.shared.error("startStream failed → back to menu: \(describe(error))", category: LogCategory.session)
@@ -436,7 +500,25 @@ public final class SessionController: ObservableObject {
 
     /// Выбор компьютера из `GET /api/content/computer/`
     /// (`ComputersResponse`: `{computers: [{id, tariff_id, is_compatible_version, ...}]}`).
-    public static func pickComputer(_ json: JSON) -> (computerId: Int, tariffId: Int)? {
+    public struct ComputerChoice {
+        public let computerId: Int
+        public let tariffId: Int
+        public let name: String?
+        /// Компьютер требует привязанного Steam-аккаунта пользователя
+        /// (`need_steam_account`). Без привязанного аккаунта сервер создаёт
+        /// заказ, но не выдаёт сессию — поэтому такие компьютеры выбираем
+        /// только если других нет.
+        public let needSteamAccount: Bool
+
+        public init(computerId: Int, tariffId: Int, name: String?, needSteamAccount: Bool) {
+            self.computerId = computerId
+            self.tariffId = tariffId
+            self.name = name
+            self.needSteamAccount = needSteamAccount
+        }
+    }
+
+    public static func pickComputer(_ json: JSON) -> ComputerChoice? {
         var candidates: [JSON] = []
         if case .array(let items) = json {
             candidates = items
@@ -449,15 +531,74 @@ public final class SessionController: ObservableObject {
             candidates = items
         }
 
+        var steamFallback: ComputerChoice?
         for candidate in candidates {
             let id = candidate["id"]?.stringValue ?? candidate["id"]?.intValue.map(String.init)
             let tariff = candidate["tariff_id"]?.stringValue ?? candidate["tariff_id"]?.intValue.map(String.init)
             guard let id = id, let tariff = tariff,
                   let computerId = Int(id), let tariffId = Int(tariff) else { continue }
             if let compatible = candidate["is_compatible_version"]?.boolValue, !compatible { continue }
-            return (computerId, tariffId)
+            let needSteam = candidate["need_steam_account"]?.boolValue ?? false
+            let choice = ComputerChoice(
+                computerId: computerId, tariffId: tariffId,
+                name: candidate["name"]?.stringValue, needSteamAccount: needSteam
+            )
+            // Сначала компьютеры без требования Steam — на них сессия
+            // выделяется без привязанного аккаунта.
+            if !needSteam { return choice }
+            if steamFallback == nil { steamFallback = choice }
+        }
+        return steamFallback
+    }
+
+
+    /// Причина, по которой сессия не выделена — максимально конкретно,
+    /// чтобы по журналу и экрану было понятно, что мешает.
+    private static func noSessionReason(order: CreateOrderBody, computer: ComputerChoice) -> String {
+        var parts: [String] = []
+        if let orderId = order.orderId { parts.append("заказ \(orderId) создан") }
+        if let status = order.status { parts.append("статус заказа \(status)") }
+        if computer.needSteamAccount {
+            parts.append("компьютер «\(computer.name ?? "?")» требует привязанного Steam-аккаунта")
+        }
+        if let payError = order.payError, !payError.isEmpty { parts.append("payError=\(payError)") }
+        if let payDescription = order.payErrorDescription, !payDescription.isEmpty {
+            parts.append(payDescription)
+        }
+        if let error = order.error, !error.isEmpty { parts.append("error=\(error)") }
+        parts.append("сервер не выдал session id")
+        return parts.joined(separator: "; ")
+    }
+
+    /// Session id из ответа get-active-sessions (формат не документирован —
+    /// ищем очевидные поля).
+    static func extractSessionId(_ json: JSON) -> String? {
+        let keys = ["url", "session", "sessionId", "session_id", "hash"]
+        func value(_ object: JSON) -> String? {
+            for key in keys {
+                if let string = object[key]?.stringValue, !string.isEmpty { return string }
+            }
+            return nil
+        }
+        if let direct = value(json) { return direct }
+        if case .array(let items) = json, let first = items.first, let found = value(first) {
+            return found
+        }
+        if let data = json["data"] {
+            if let direct = value(data) { return direct }
+            if case .array(let items) = data, let first = items.first, let found = value(first) {
+                return found
+            }
         }
         return nil
+    }
+
+    /// Усечённый текст JSON для журнала.
+    static func previewJSON(_ json: JSON, limit: Int = 1500) -> String {
+        let text = json.serialize()
+        return text.count > limit
+            ? String(text.prefix(limit)) + "… [обрезано \(text.count) символов]"
+            : text
     }
 
     private func describe(_ error: Error) -> String {

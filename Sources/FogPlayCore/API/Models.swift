@@ -304,25 +304,32 @@ public struct CreateOrderBody: Equatable {
     }
 
     public static func parse(_ json: JSON) -> CreateOrderBody {
+        // Живой сервер отвечает смесью camelCase и snake_case (проверено
+        // журналом: orderId + pay_error/service_fee). Android-парсер
+        // (`CreateOrderBodyParser`) читает оба варианта — портим тоже.
         CreateOrderBody(
-            orderId: json["orderId"]?.intValue,
+            orderId: json["orderId"]?.intValue ?? json["order_id"]?.intValue,
             url: json["url"]?.stringValue,
             status: json["status"]?.intValue,
-            hasBooked: json["hasBooked"]?.intValue,
-            thisComputerAlreadyBooked: json["thisComputerAlreadyBooked"]?.boolValue,
-            paymentURL: json["paymentUrl"]?.stringValue,
-            paymentAmount: json["paymentAmount"]?.stringValue,
-            useQR: json["useQr"]?.boolValue,
-            useSubscribeQR: json["useSubscribeQr"]?.boolValue,
-            timeoutMinute: json["timeoutMinute"]?.intValue,
-            merchantId: json["merchantId"]?.stringValue,
-            requestKey: json["requestKey"]?.stringValue,
-            serviceFee: json["serviceFee"]?.stringValue,
+            hasBooked: json["hasBooked"]?.intValue ?? json["has_booked"]?.intValue,
+            thisComputerAlreadyBooked: json["thisComputerAlreadyBooked"]?.boolValue
+                ?? json["this_computer_already_booked"]?.boolValue,
+            paymentURL: json["paymentUrl"]?.stringValue ?? json["payment_url"]?.stringValue,
+            paymentAmount: json["paymentAmount"]?.stringValue
+                ?? json["payment_amount"]?.stringValue,
+            useQR: json["useQr"]?.boolValue ?? json["use_qr"]?.boolValue,
+            useSubscribeQR: json["useSubscribeQr"]?.boolValue
+                ?? json["use_subscribe_qr"]?.boolValue,
+            timeoutMinute: json["timeoutMinute"]?.intValue ?? json["timeout_minute"]?.intValue,
+            merchantId: json["merchantId"]?.stringValue ?? json["merchant_id"]?.stringValue,
+            requestKey: json["requestKey"]?.stringValue ?? json["request_key"]?.stringValue,
+            serviceFee: json["serviceFee"]?.stringValue ?? json["service_fee"]?.stringValue,
             error: json["error"]?.stringValue,
-            errorCode: json["errorCode"]?.stringValue,
-            errorSystem: json["errorSystem"]?.stringValue,
-            payError: json["payError"]?.stringValue,
+            errorCode: json["errorCode"]?.stringValue ?? json["error_code"]?.stringValue,
+            errorSystem: json["errorSystem"]?.stringValue ?? json["error_system"]?.stringValue,
+            payError: json["payError"]?.stringValue ?? json["pay_error"]?.stringValue,
             payErrorDescription: json["payErrorDescription"]?.stringValue
+                ?? json["pay_error_description"]?.stringValue
         )
     }
 }
@@ -358,14 +365,14 @@ public struct OrderStatusResponse: Equatable {
 
     public static func parse(_ json: JSON) -> OrderStatusResponse {
         OrderStatusResponse(
-            id: json["id"]?.intValue,
+            id: json["id"]?.intValue ?? json["order_id"]?.intValue,
             status: json["status"]?.intValue,
             hash: json["hash"]?.stringValue,
-            remainSeconds: json["remainSeconds"]?.intValue,
-            foundCancel: json["foundCancel"]?.boolValue,
+            remainSeconds: json["remainSeconds"]?.intValue ?? json["remain_seconds"]?.intValue,
+            foundCancel: json["foundCancel"]?.boolValue ?? json["found_cancel"]?.boolValue,
             url: json["url"]?.stringValue,
             error: json["error"]?.stringValue,
-            errorCode: json["errorCode"]?.stringValue
+            errorCode: json["errorCode"]?.stringValue ?? json["error_code"]?.stringValue
         )
     }
 }
