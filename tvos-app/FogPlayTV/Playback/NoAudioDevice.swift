@@ -49,7 +49,7 @@ final class NoAudioDevice: NSObject, RTCAudioDevice {
     var isRecordingInitialized: Bool { true }
     var isRecording: Bool { false }
 
-    func initialize(withDelegate delegate: any RTCAudioDeviceDelegate) -> Bool {
+    func initialize(with delegate: any RTCAudioDeviceDelegate) -> Bool {
         initialized = true
         return true
     }
