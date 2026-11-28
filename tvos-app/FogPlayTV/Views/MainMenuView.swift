@@ -87,6 +87,8 @@ struct TopTabBar: View {
                         in: Capsule()
                     )
                     .foregroundStyle(selection == tab ? .white : .secondary)
+                    // Для пунктов без видимого текста — подпись для VoiceOver.
+                    .accessibilityLabel(tab.title)
                 }
                 .buttonStyle(.plain)
             }

@@ -12,14 +12,17 @@ struct SessionsTabView: View {
                 Text("Занятые компьютеры")
                     .font(.title2)
                     .bold()
+                    .focusable(true)
 
                 Text("Активные сессии. Можно освободить компьютер — сессия завершится, и компьютер вернётся в список.")
                     .foregroundStyle(.secondary)
+                    .focusable(true)
 
                 if controller.activeSessions.isEmpty {
                     Text("Нет арендованных компьютеров")
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 40)
+                        .focusable(true)
                 } else {
                     ForEach(controller.activeSessions) { session in
                         HStack(spacing: 24) {
@@ -39,6 +42,7 @@ struct SessionsTabView: View {
                         .padding(24)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .focusable(true)
                     }
                 }
             }

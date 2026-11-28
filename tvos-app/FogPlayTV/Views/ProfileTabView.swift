@@ -18,11 +18,13 @@ struct ProfileTabView: View {
                         Text("Профиль")
                             .font(.title2)
                             .bold()
+                            .focusable(true)
                         Text(controller.phoneNumber.isEmpty
                              ? "номер не сохранён"
                              : "+\(controller.phoneNumber)")
                             .font(.title3)
                             .foregroundStyle(.secondary)
+                            .focusable(true)
                     }
                 }
 
@@ -43,6 +45,7 @@ struct ProfileTabView: View {
                     Text("Журнал диагностики: \(url)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .focusable(true)
                 }
             }
             .padding(60)
