@@ -42,10 +42,35 @@ struct CatalogView: View {
                 }
             }
             .overlay(alignment: .bottom) { logFooter }
+            .safeAreaInset(edge: .top) { errorBanner }
             .sheet(isPresented: $showJournal) {
                 LogJournalView()
                     .environmentObject(controller)
             }
+        }
+    }
+
+    /// Сообщение об ошибке: раньше `errorText` показывался только в пустом
+    /// каталоге, и ошибка подключения («деньги списаны, стрима нет») была
+    /// невидима, пока игры загружены.
+    @ViewBuilder
+    private var errorBanner: some View {
+        if let error = controller.errorText, !error.isEmpty {
+            HStack(spacing: 16) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.yellow)
+                Text(error)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .lineLimit(3)
+                Spacer(minLength: 12)
+                Button("Скрыть") { controller.clearError() }
+                    .buttonStyle(.bordered)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.ultraThickMaterial)
         }
     }
 
