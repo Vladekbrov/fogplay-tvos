@@ -54,6 +54,7 @@ struct LogJournalView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             Group {
+                Text("FogPlayTV v\(controller.appVersion) (сборка \(controller.appBuild))")
                 if let url = controller.logURL {
                     Text("Адрес журнала: \(url)")
                 } else {

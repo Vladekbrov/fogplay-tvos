@@ -37,8 +37,8 @@ targets:
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Приложение показывает журнал работы в браузере по локальной сети, чтобы диагностировать проблемы со стримом и сессией.
         # Без этих ключей в сгенерированном Info.plist не появляются
         # CFBundleShortVersionString/CFBundleVersion — их ждут установщики.
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.2"
+        CURRENT_PROJECT_VERSION: "3"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: 3
         SUPPORTED_PLATFORMS: appletvos

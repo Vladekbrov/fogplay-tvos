@@ -127,12 +127,38 @@ public final class SessionController: ObservableObject {
                 category: LogCategory.app
             )
         }
+        AppLogger.shared.info(
+            "app: версия \(appVersion) (сборка \(appBuild))",
+            category: LogCategory.app
+        )
+        // Авто-самопроверка: статус лог-сервера в подвале должен быть живым
+        // сразу при запуске, иначе «не проверялся» выглядит как поломка.
+        // Первый прогон — через секунду (слушателю нужно стать .ready),
+        // дальше — раз в 15 с.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            self?.testLogServer()
+        }
+        Timer.scheduledTimer(withTimeInterval: 15, repeats: true) {
+            [weak self] _ in
+            self?.testLogServer()
+        }
 
         input.sender = self
         if auth.isAuthorized {
             self.phase = .catalog
             self.loadGames()
         }
+    }
+
+    /// Версия сборки из бандла (`MARKETING_VERSION`) — показывается в UI
+    /// и пишется в журнал, чтобы по логу сразу понять, какая сборка
+    /// на приставке.
+    public var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    }
+
+    public var appBuild: String {
+        Bundle.main.infoDictionary?["CFBundleCurrentProjectVersion"] as? String ?? "?"
     }
 
     // MARK: - Диагностика лог-сервера

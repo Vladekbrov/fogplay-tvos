@@ -54,6 +54,7 @@ struct CatalogView: View {
     @ViewBuilder
     private var logFooter: some View {
         VStack(alignment: .leading, spacing: 4) {
+            Text("FogPlayTV v\(controller.appVersion) (сборка \(controller.appBuild))")
             if let url = controller.logURL {
                 Text("Журнал: \(url)")
             } else {
