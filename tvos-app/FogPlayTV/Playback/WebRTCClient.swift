@@ -452,7 +452,8 @@ extension WebRTCClient: RTCDataChannelDelegate {
             // Канал мёртв: отпускаем ссылку, чтобы `sendData` не пытался
             // писать в закрытый нативный канал.
             onMain { [weak self] in
-                guard let self = self, self.dataChannel === dataChannel else { return }
+                guard let self = self, let current = self.dataChannel,
+                      current === dataChannel else { return }
                 self.dataChannel = nil
             }
         }
