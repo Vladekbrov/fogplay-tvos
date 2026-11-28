@@ -581,7 +581,7 @@ public final class SessionController: ObservableObject {
             isPS: false,
             // Android предпочитает H265; если offer сервера его не содержит,
             // мангнг не сломает SDP — PT просто не переместится.
-            preferredVideoCodec: "H265"
+            preferredVideoCodec: "H264"
         )
 
         let stomp = StompWebSocketClient(url: APIEndpoint.signalingWebSocketURL, log: log)

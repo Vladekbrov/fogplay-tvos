@@ -48,7 +48,12 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
     /// Единственная фабрика на процесс. `static let` инициализируется ровно
     /// один раз (thread-safe) и не деинициализируется никогда: PeerConnection
     /// переживает адаптер.
-    private static let peerConnectionFactory = RTCPeerConnectionFactory()
+    /// Фабрика с аудио-заглушкой: платформенный ADM WebRTC создаёт вход (микрофон) и на tvOS без usage description это kill от TCC. С заглушкой микрофон не трогается вообще.
+    private static let peerConnectionFactory = RTCPeerConnectionFactory(
+        encoderFactory: RTCDefaultVideoEncoderFactory(),
+        decoderFactory: RTCDefaultVideoDecoderFactory(),
+        audioDevice: NoAudioDevice()
+    )
 
     private var peerConnection: RTCPeerConnection?
     private var dataChannel: RTCDataChannel?
@@ -283,17 +288,9 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
     }
 
     private func configureAudioSession() {
-        // Микрофон не нужен принципиально. Звук игры шёл бы через VoIP audio unit WebRTC, а этот unit всегда record-capable: на tvOS это доступ к микрофону, промпт пользователю и (без usage description) kill от TCC - приложение падало ровно на старте стрима.
-        //
-        // RTCAudioSession.h: useManualAudio = YES - "WebRTC will not
-        // initialize the audio unit automatically when an audio track is
-        // ready"; isAudioEnabled = NO - "the VoIP audio unit used by WebRTC
-        // will be stopped and uninitialized". Вместе: unit не создаётся никогда, микрофон не трогается, разрешение не нужно. Видео не зависит от аудио.
-        let session = RTCAudioSession.sharedInstance()
-        session.useManualAudio = true
-        session.isAudioEnabled = false
+        // Аудио отключено на уровне фабрики: ей передана заглушка NoAudioDevice, поэтому платформенный ADM и AVAudioSession не создаются вообще. RTCAudioSession здесь не при чём - любое его касание может снова дотянуться до аудио.
         AppLogger.shared.info(
-            "rtc: audio unit disabled (no microphone access, video unaffected)",
+            "rtc: audio disabled (NoAudioDevice stub: no ADM, no AVAudioSession, no microphone)",
             category: LogCategory.rtc
         )
     }
