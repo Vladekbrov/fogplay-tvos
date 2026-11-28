@@ -13,12 +13,12 @@ struct GameCardView: View {
             VStack(alignment: .leading, spacing: 8) {
                 cover
                 Text(game.name)
-                    .font(.title)
+                    .font(Design.cardTitle)
                     .fontWeight(.semibold)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
                 Text(priceLabel)
-                    .font(.title3)
+                    .font(Design.cardSubtitle)
                     .foregroundStyle(.secondary)
             }
             .padding(8)
@@ -38,7 +38,7 @@ struct GameCardView: View {
             badges
         }
         .aspectRatio(16.0 / 9.0, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Design.radiusCard, style: .continuous))
     }
 
     @ViewBuilder
@@ -61,7 +61,7 @@ struct GameCardView: View {
         ZStack {
             Rectangle().fill(Color.gray.opacity(0.25))
             Image(systemName: "photo")
-                .font(.title3)
+                .font(Design.cardSubtitle)
                 .foregroundStyle(.secondary)
         }
     }
@@ -80,9 +80,9 @@ struct GameCardView: View {
 
     private func badge(icon: String, tint: Color) -> some View {
         Image(systemName: icon)
-            .font(.caption2)
+            .font(Design.badge)
             .foregroundStyle(tint)
             .padding(7)
-            .background(.black.opacity(0.6), in: Circle())
+            .glassBadge()
     }
 }
