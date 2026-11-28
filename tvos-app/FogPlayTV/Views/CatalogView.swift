@@ -4,6 +4,7 @@ import FogPlayCore
 /// Каталог игр (`GET /api/content/games/`).
 struct CatalogView: View {
     @EnvironmentObject private var controller: SessionController
+    @State private var showJournal = false
 
     private let columns = [
         GridItem(.adaptive(minimum: 300, maximum: 400), spacing: 48)
@@ -31,6 +32,7 @@ struct CatalogView: View {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     Button("Обновить") { controller.loadGames() }
                         .disabled(controller.isBusy)
+                    Button("Журнал") { showJournal = true }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if controller.isBusy {
@@ -40,6 +42,10 @@ struct CatalogView: View {
                 }
             }
             .overlay(alignment: .bottom) { logFooter }
+            .sheet(isPresented: $showJournal) {
+                LogJournalView()
+                    .environmentObject(controller)
+            }
         }
     }
 
@@ -47,15 +53,22 @@ struct CatalogView: View {
     /// и диагностировать сбой (деньги списаны, а стрима нет) без Xcode.
     @ViewBuilder
     private var logFooter: some View {
-        if let url = controller.logURL {
-            Text("Журнал: \(url)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.ultraThickMaterial)
+        VStack(alignment: .leading, spacing: 4) {
+            if let url = controller.logURL {
+                Text("Журнал: \(url)")
+            } else {
+                Text("Журнал: сервер не поднялся — нажмите «Журнал» для диагностики")
+                    .foregroundStyle(.red)
+            }
+            Text("Сервер: \(controller.logServerStatus)")
+                .foregroundStyle(controller.logServerStatus.hasPrefix("✓") ? .green : .secondary)
         }
+        .font(.caption.monospaced())
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.ultraThickMaterial)
     }
 
     private var emptyState: some View {

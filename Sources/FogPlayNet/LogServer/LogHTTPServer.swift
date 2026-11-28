@@ -27,6 +27,9 @@ public final class LogHTTPServer {
     /// Порт, на котором завёлся сервер; 0 — не запущен.
     public private(set) var port: UInt16 = 0
     public private(set) var isRunning: Bool = false
+    /// Вызывается при изменении состояния слушателя (готов / упал) —
+    /// UI по нему обновляет показанный адрес журнала.
+    public var onStateChange: ((Bool) -> Void)?
 
     private init() {}
 
@@ -79,12 +82,25 @@ public final class LogHTTPServer {
         }
         listener.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
-            if case .failed(let error) = state {
+            switch state {
+            case .ready:
+                // Явная отметка «слушаю»: показывать адрес и реально принимать
+                // соединения — разные вещи, в журнале это должно быть видно.
+                AppLogger.shared.info(
+                    "лог-сервер слушает порт \(self.port), жду подключения браузера",
+                    category: LogCategory.app
+                )
+                self.isRunning = true
+                self.onStateChange?(true)
+            case .failed(let error):
                 AppLogger.shared.error(
-                    "лог-сервер упал на порту \(port): \(error)",
+                    "лог-сервер упал на порту \(self.port): \(error)",
                     category: LogCategory.app
                 )
                 self.isRunning = false
+                self.onStateChange?(false)
+            default:
+                break
             }
         }
         listener.start(queue: queue)
@@ -96,6 +112,12 @@ public final class LogHTTPServer {
 
     private func handle(_ connection: NWConnection) {
         connection.start(queue: queue)
+        // Маркер «браузер достучался»: если этой строки в журнале нет,
+        // пакеты не доходят до Apple TV (роутер/подсеть/VPN).
+        AppLogger.shared.info(
+            "лог-сервер: входящее подключение \(connection.endpoint)",
+            category: LogCategory.app
+        )
         // GET-запрос браузера приходит одним сегментом; читаем его и
         // отвечаем с `Connection: close` — keep-alive не нужен.
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) {
@@ -124,6 +146,44 @@ public final class LogHTTPServer {
                 connection.cancel()
             })
         }
+    }
+
+    /// Самопроверка: шлём `GET /log` на `127.0.0.1:<port>` тем же кодом,
+    /// каким ходит браузер. Ответ есть — сервер жив, и проблема в сети между
+    /// браузером и Apple TV. Нет ответа — проблема в самом слушателе.
+    public func selftest(completion: @escaping (Bool, String) -> Void) {
+        guard isRunning, port != 0 else {
+            completion(false, "сервер не запущен (isRunning=false)")
+            return
+        }
+        guard let nwPort = NWEndpoint.Port(rawValue: port) else {
+            completion(false, "порт \(port) не создался")
+            return
+        }
+        let connection = NWConnection(
+            host: NWEndpoint.Host("127.0.0.1"),
+            port: nwPort,
+            using: .tcp
+        )
+        connection.start(queue: queue)
+        let request = "GET \(accessPath) HTTP/1.1\r\n"
+            + "Host: 127.0.0.1\r\nConnection: close\r\n\r\n"
+        connection.send(content: Data(request.utf8), completion: .contentProcessed { _ in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) {
+                data, _, _, error in
+                defer { connection.cancel() }
+                guard error == nil, let data,
+                      let text = String(data: data, encoding: .utf8) else {
+                    completion(false, "нет ответа: \(error?.localizedDescription ?? "пусто")")
+                    return
+                }
+                if text.contains("200 OK") {
+                    completion(true, "200 OK, отдано \(text.count) байт")
+                } else {
+                    completion(false, "ответ без 200: \(text.prefix(80))")
+                }
+            }
+        })
     }
 
     /// Путь из строки запроса: `GET /abc123 HTTP/1.1` → `/abc123`.

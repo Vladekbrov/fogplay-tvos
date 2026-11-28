@@ -60,6 +60,9 @@ public final class SessionController: ObservableObject {
     /// лог-сервер не поднялся. Показывается в UI, чтобы пользователь мог
     /// открыть журнал и диагностировать сбой без Xcode и кабеля.
     @Published public private(set) var logURL: String?
+    /// Результат самопроверки лог-сервера (запрос на 127.0.0.1 тем же
+    /// путём, что и браузер): отличает «сервер мёртв» от «сеть не пускает».
+    @Published public private(set) var logServerStatus: String = "не проверялся"
 
     // MARK: - Зависимости
 
@@ -100,14 +103,51 @@ public final class SessionController: ObservableObject {
 
         // Поднимаем локальный журнал (открывается в браузере по logURL) до
         // любых сетевых вызовов, чтобы залогировать и каталог, и order/create.
+        LogHTTPServer.shared.onStateChange = { [weak self] running in
+            // Слушатель подтвердил готовность (или упал) уже после init —
+            // адрес на экране должен отражать реальное состояние.
+            DispatchQueue.main.async {
+                self?.logURL = LogHTTPServer.shared.publicURL
+                if !running {
+                    self?.logServerStatus = "лог-сервер упал после запуска"
+                }
+            }
+        }
         LogHTTPServer.shared.start()
         self.logURL = LogHTTPServer.shared.publicURL
-        AppLogger.shared.info("app: запуск, журнал по адресу \(logURL ?? "недоступен (IP не определён)")", category: LogCategory.app)
+        AppLogger.shared.info(
+            "app: запуск, журнал по адресу \(logURL ?? "недоступен")"
+            + " (Wi-Fi IP: \(LogHTTPServer.localWiFiIPAddress() ?? "не определён"))",
+            category: LogCategory.app
+        )
+        if logURL == nil {
+            AppLogger.shared.error(
+                "лог-сервер не показал URL: порт \(LogHTTPServer.shared.port),"
+                + " isRunning=\(LogHTTPServer.shared.isRunning)",
+                category: LogCategory.app
+            )
+        }
 
         input.sender = self
         if auth.isAuthorized {
             self.phase = .catalog
             self.loadGames()
+        }
+    }
+
+    // MARK: - Диагностика лог-сервера
+
+    /// Проверяет лог-сервер изнутри приложения: запрос на 127.0.0.1 тем же
+    /// путём, что и браузер. Ответ есть — сервер жив, проблема в сети;
+    /// нет ответа — проблема в самом слушателе.
+    public func testLogServer() {
+        logServerStatus = "проверяю…"
+        LogHTTPServer.shared.selftest { [weak self] ok, detail in
+            let status = (ok ? "✓ локалка ок: " : "✗ сервер не отвечает: ") + detail
+            AppLogger.shared.info("самопроверка лог-сервера: \(status)", category: LogCategory.app)
+            DispatchQueue.main.async {
+                self?.logServerStatus = status
+            }
         }
     }
 
