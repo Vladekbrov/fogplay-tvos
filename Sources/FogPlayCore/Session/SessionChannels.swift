@@ -78,8 +78,34 @@ public protocol RTCClient: AnyObject {
     /// Отправка текстового сообщения по data channel (ввод).
     func sendData(_ text: String)
 
+    /// Статистика входящего видео (fps, дропы, разрешение) — для метрик
+    /// на экране стрима. Реализация на WebRTC; по умолчанию — нули.
+    func fetchVideoStatistics(completion: @escaping (VideoStatistics) -> Void)
+
     /// Полное освобождение ресурсов.
     func close()
+}
+
+/// Метрики входящего видеопотока (для оверлея на экране стрима).
+public struct VideoStatistics {
+    public var fps: Int = 0
+    public var frameDrops: Int = 0
+    public var width: Int = 0
+    public var height: Int = 0
+
+    public init(fps: Int = 0, frameDrops: Int = 0, width: Int = 0, height: Int = 0) {
+        self.fps = fps
+        self.frameDrops = frameDrops
+        self.width = width
+        self.height = height
+    }
+}
+
+extension RTCClient {
+    /// Значение по умолчанию: заглушки и фейки метрик не отдают.
+    public func fetchVideoStatistics(completion: @escaping (VideoStatistics) -> Void) {
+        completion(VideoStatistics())
+    }
 }
 
 /// Все методы делегата вызываются с главной очереди.

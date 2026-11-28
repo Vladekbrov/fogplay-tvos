@@ -208,6 +208,39 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
         }
     }
 
+    public func fetchVideoStatistics(completion: @escaping (VideoStatistics) -> Void) {
+        onMain { [weak self] in
+            guard let self = self, !self.isClosed, let pc = self.peerConnection else {
+                completion(VideoStatistics())
+                return
+            }
+            pc.statisticsWithCompletionHandler { report in
+                var stats = VideoStatistics()
+                for (_, entry) in report.statistics {
+                    guard entry.type == "inbound-rtp" else { continue }
+                    let values = entry.values
+                    // kind бывает "video"/"audio" (в значениях лежат NSObject:
+                    // NSString или NSNumber) — сравниваем через description.
+                    let kind = values["kind"].map { "\($0)" } ?? ""
+                    if !kind.isEmpty, kind != "video" { continue }
+                    if let fps = Self.numberValue(values["framesPerSecond"]) { stats.fps = fps }
+                    if let drops = Self.numberValue(values["framesDropped"]) { stats.frameDrops = drops }
+                    if let width = Self.numberValue(values["frameWidth"]) { stats.width = width }
+                    if let height = Self.numberValue(values["frameHeight"]) { stats.height = height }
+                }
+                completion(stats)
+            }
+        }
+    }
+
+    /// Значение из словаря статистики: NSNumber или строка с числом.
+    private static func numberValue(_ value: NSObject?) -> Int? {
+        guard let value = value else { return nil }
+        if let number = value as? NSNumber { return number.intValue }
+        if let string = value as? NSString { return Int(string.doubleValue) }
+        return nil
+    }
+
     public func close() {
         onMain { [weak self] in
             guard let self = self, !self.isClosed else { return }

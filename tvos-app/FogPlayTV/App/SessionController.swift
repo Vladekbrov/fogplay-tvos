@@ -65,6 +65,11 @@ public final class SessionController: ObservableObject {
     @Published public private(set) var logServerStatus: String = "не проверялся"
     /// Статус выгрузки журнала в интернет (ссылка, которую открывает агент).
     @Published public private(set) var journalUploadStatus: String = ""
+    /// Метрики на экране стрима (пинг, fps, дропы, разрешение).
+    @Published public private(set) var metricsEnabled = false
+    @Published public private(set) var streamMetrics = StreamMetrics()
+    /// Масштаб видео: true - на весь экран, false - по рамке.
+    @Published public private(set) var videoFill = true
 
     // MARK: - Зависимости
 
@@ -80,6 +85,10 @@ public final class SessionController: ObservableObject {
     /// Таймер самопроверки лог-сервера. Держим ссылку, чтобы погасить его в
     /// `deinit`: `Timer.scheduledTimer` живёт в run loop до конца процесса.
     private var logServerTimer: Timer?
+    private var pingTimer: Timer?
+    private var metricsTimer: Timer?
+    /// Время отправки пингов (ts -> момент отправки) для измерения RTT.
+    private var lastPingSentAt: [Int64: TimeInterval] = [:])
     /// Поверхность рендера, отданная SwiftUI до появления RTC-клиента.
     /// Во время `.connecting` экран стрима уже показан, а `rtcClient`
     /// создаётся только после ответа сервера — без повторного attach видео
@@ -222,7 +231,60 @@ public final class SessionController: ObservableObject {
     /// Проверяет лог-сервер изнутри приложения: запрос на 127.0.0.1 тем же
     /// путём, что и браузер. Ответ есть — сервер жив, проблема в сети;
     /// нет ответа — проблема в самом слушателе.
-    public func testLogServer() {
+        /// Включить/выключить метрики на экране стрима.
+    public func toggleMetrics() {
+        onMain { [weak self] in
+            guard let self = self else { return }
+            self.metricsEnabled.toggle()
+            AppLogger.shared.info(
+                "ui: метрики на экране: \(self.metricsEnabled ? "вкл" : "выкл")",
+                category: LogCategory.ui
+            )
+        }
+    }
+
+    /// Масштаб видео: на весь экран или по рамке.
+    public func toggleVideoFill() {
+        onMain { [weak self] in
+            guard let self = self else { return }
+            self.videoFill.toggle()
+        }
+    }
+
+    /// Запуск пинга и сбора метрик (вызывается при подключении сигналинга).
+    private func startStreamMetrics() {
+        stopStreamMetrics()
+        pingTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            let ts = Int64(Date.timeIntervalSinceReferenceDate * 1000)
+            self.lastPingSentAt[ts] = Date.timeIntervalSinceReferenceDate
+            if self.lastPingSentAt.count > 20 { self.lastPingSentAt.removeAll() }
+            self.session?.send(.ping(timestamp: ts))
+        }
+        metricsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.rtcClient?.fetchVideoStatistics { stats in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.streamMetrics.fps = stats.fps
+                    self.streamMetrics.frameDrops = stats.frameDrops
+                    if stats.width > 0 && stats.height > 0 {
+                        self.streamMetrics.resolution = "\(stats.width)×\(stats.height)"
+                    }
+                }
+            }
+        }
+    }
+
+    private func stopStreamMetrics() {
+        pingTimer?.invalidate()
+        pingTimer = nil
+        metricsTimer?.invalidate()
+        metricsTimer = nil
+        lastPingSentAt.removeAll()
+    }
+
+public func testLogServer() {
         onMain { [weak self] in
             self?.logServerStatus = "проверяю…"
         }
@@ -544,6 +606,7 @@ public final class SessionController: ObservableObject {
         rtcClient?.close()
         rtcClient = nil
         input.stop()
+        stopStreamMetrics()
         isGamepadConnected = false
         isBusy = false
         pendingVideoView = nil
@@ -591,6 +654,7 @@ public final class SessionController: ObservableObject {
         session.start()
 
         input.start()
+        startStreamMetrics()
         statusText = "Подключаемся к сигналингу…"
     }
 
@@ -640,7 +704,18 @@ public final class SessionController: ObservableObject {
 
     private func handleDataMessage(_ text: String) {
         guard let message = DataChannelMessage.parse(text) else { return }
-        if case .stats(let fps, let preset, let resolutions, let encodeFull, let gpu) = message {
+        switch message {
+        case .ping(let timestamp):
+            // Отвечаем на пинг сервера тем же ts (`lh/c.java`).
+            session?.send(.ping(timestamp: timestamp))
+        case .pong(let timestamp):
+            // Наш пинг: запоминаем время отправки по ts.
+            if let sentAt = lastPingSentAt[timestamp] {
+                lastPingSentAt.removeValue(forKey: timestamp)
+                let rtt = Int((Date.timeIntervalSinceReferenceDate - sentAt) * 1000)
+                onMain { self.streamMetrics.ping = max(0, rtt) }
+            }
+        case .stats(let fps, let preset, let resolutions, let encodeFull, let gpu):
             var updated = StreamStats()
             updated.fps = fps
             updated.preset = preset
@@ -650,6 +725,14 @@ public final class SessionController: ObservableObject {
             updated.encodeFull = encodeFull ?? 0
             updated.gpuUsage = gpu ?? 0
             stats = updated
+            onMain {
+                self.streamMetrics.fps = fps
+                if let first = resolutions.first {
+                    self.streamMetrics.resolution = "\(first.0)×\(first.1)"
+                }
+            }
+        default:
+            break
         }
     }
 
@@ -777,6 +860,21 @@ public final class SessionController: ObservableObject {
             return reason
         }
         return error.localizedDescription
+    }
+}
+
+/// Метрики для оверлея на экране стрима.
+public struct StreamMetrics: Equatable {
+    public var ping: Int = 0
+    public var fps: Int = 0
+    public var frameDrops: Int = 0
+    public var resolution: String = ""
+
+    public init(ping: Int = 0, fps: Int = 0, frameDrops: Int = 0, resolution: String = "") {
+        self.ping = ping
+        self.fps = fps
+        self.frameDrops = frameDrops
+        self.resolution = resolution
     }
 }
 

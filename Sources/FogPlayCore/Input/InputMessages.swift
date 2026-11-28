@@ -41,6 +41,8 @@ public enum InputMessage {
     case unicodeInput(String)
     case keyboardLocaleInfoRequest
     case gamepad(GamepadMessage)
+    /// Пинг для измерения задержки: `{"id":"ping","ts":N}`.
+    case ping(timestamp: Int64)
 
     // MARK: - JSON
 
@@ -84,6 +86,8 @@ public enum InputMessage {
 
         case .gamepad(let message):
             return message.json()
+        case .ping(let timestamp):
+            return .object([("id", .string("ping")), ("ts", .int(Int(timestamp)))])
         }
     }
 

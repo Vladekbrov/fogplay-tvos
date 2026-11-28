@@ -7,7 +7,7 @@ struct CatalogView: View {
     @State private var showJournal = false
 
     private let columns = [
-        GridItem(.adaptive(minimum: 300, maximum: 400), spacing: 48)
+        GridItem(.adaptive(minimum: 560, maximum: 900), spacing: 48)
     ]
 
     var body: some View {
@@ -114,34 +114,70 @@ struct CatalogView: View {
     }
 }
 
-/// Карточка игры в сетке каталога.
+/// Карточка игры как на сайте: слева название, ниже цена
+/// «от N ₽/час», рядом — поддержка облачных сейвов; справа обложка.
 private struct GameCard: View {
     let game: FogplayGame
     let play: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            cover
+        HStack(alignment: .top, spacing: 24) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(game.name)
+                    .font(.title3)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
 
-            Text(game.name)
-                .font(.headline)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
+                Text(priceLabel)
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
 
-            HStack(spacing: 12) {
-                if game.gamepad == "1" {
-                    Label("Геймпад", systemImage: "gamecontroller.fill")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    savesBadge
+                    if game.gamepad == "1" {
+                        gamepadBadge
+                    }
                 }
-                Spacer(minLength: 12)
+
                 Button("Играть", action: play)
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
             }
+
+            Spacer(minLength: 16)
+
+            cover
         }
-        .padding(16)
+        .padding(20)
         .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    /// Цена с сайта: `min_price` — рублей за час.
+    private var priceLabel: String {
+        guard let price = game.minPrice else { return "цена на сайте" }
+        return "от \(Self.priceText(price)) ₽/час"
+    }
+
+    private static func priceText(_ value: Double) -> String {
+        if value == value.rounded(), value < 1_000_000 { return String(Int(value)) }
+        return String(format: "%.0f", value)
+    }
+
+    private var savesSupported: Bool { game.savesOnline == "1" }
+
+    private var savesBadge: some View {
+        Label(
+            savesSupported ? "Облачные сейвы: есть" : "Облачных сейвов нет",
+            systemImage: savesSupported ? "icloud.fill" : "icloud.slash"
+        )
+        .font(.caption)
+        .foregroundStyle(savesSupported ? .green : .secondary)
+    }
+
+    private var gamepadBadge: some View {
+        Label("Геймпад", systemImage: "gamecontroller.fill")
+            .font(.caption)
+            .foregroundStyle(.secondary)
     }
 
     @ViewBuilder
@@ -155,12 +191,12 @@ private struct GameCard: View {
                     placeholder
                 }
             }
-            .frame(height: 220)
+            .frame(width: 300, height: 180)
             .clipped()
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         } else {
             placeholder
-                .frame(height: 220)
+                .frame(width: 300, height: 180)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
