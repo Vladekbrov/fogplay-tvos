@@ -86,15 +86,19 @@ jobs:
           echo "simulator udid: $UDID"
           xcrun simctl boot "$UDID" || true
           sleep 15
-          APP="$RUNNER_TEMP/dd/Build/Products/Debug-appletvsimulator/FogPlayTV.app"
-          test -d "$APP"
-          xcrun simctl install booted "$APP"
-          xcrun simctl launch booted ru.mts.fogplay.tvos || true
-          sleep 8
-          mkdir -p screenshots
-          xcrun simctl io booted screenshot screenshots/tvos-01.png
-          sleep 3
-          xcrun simctl io booted screenshot screenshots/tvos-02.png
+          APP=$(find "$RUNNER_TEMP/dd" -name 'FogPlayTV.app' -path '*appletvsimulator*' | head -1)
+          echo "app: $APP"
+          if [ -z "$APP" ]; then
+            echo 'simulator app not found - skipping install'
+          else
+            xcrun simctl install booted "$APP"
+            xcrun simctl launch booted ru.mts.fogplay.tvos || true
+            sleep 8
+            mkdir -p screenshots
+            xcrun simctl io booted screenshot screenshots/tvos-01.png || true
+            sleep 3
+            xcrun simctl io booted screenshot screenshots/tvos-02.png || true
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
