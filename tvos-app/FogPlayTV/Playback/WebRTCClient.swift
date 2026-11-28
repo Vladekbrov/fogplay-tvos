@@ -1,6 +1,7 @@
 #if canImport(WebRTC)
 import Foundation
 import UIKit
+import AVFoundation
 import WebRTC
 import FogPlayCore
 
@@ -18,125 +19,292 @@ import FogPlayCore
 /// (livekit/client-sdk-swift): clang-импортёр убирает «лишние» слова из
 /// селекторов, поэтому `didChangeIceConnectionState:` приходит как
 /// `peerConnection(_:didChange:)`, а `didGenerateIceCandidate:` — как
-/// `peerConnection(_:didGenerate:)`.
+/// `peerConnection(_:didGenerate:)`. По той же причине (слово селектора
+/// совпадает с именем типа параметра) `addRenderer:`/`removeRenderer:` от
+/// `RTCVideoTrack` импортируются как `add(_:)`/`remove(_:)`.
+///
+/// Инварианты, без которых адаптер роняет приложение (жёстко, без exception):
+///
+/// 1. **Фабрика — одна на процесс.** `RTCPeerConnectionFactory` живёт в
+///    `static let`: создаётся ленино и ровно один раз и не деинициализируется,
+///    пока живо приложение. Фабрика «на соединение» (адаптер держал её в
+///    свойстве) умирает вместе с адаптером, а PeerConnection и его делегаты
+///    могут быть ещё живы — это классический hard crash.
+/// 2. **Состояние трогаем только с главной очереди.** Колбэки WebRTC приходят
+///    на signaling-Thread. `RTCMTLVideoView` — это `UIView`, поэтому
+///    `add`/`remove` рендерера и любое касание вида допустимы только с main.
+///    Android поступает так же: `lh/z.java` всё гонит через Handler/Executor.
+/// 3. **Data channel создаёт сервер** (`onDataChannel`, `lh/z.java`), поэтому
+///    канал приходит асинхронно: `sendData` проверяет `readyState == .open`
+///    (Android: `dataChannel.state() != OPEN → drop`, `lh/z.java:736`), иначе
+///    отправка в уже закрытый нативный канал — use-after-free.
+/// 4. **Аудио — только приём.** `AVAudioSession` настраивается приложением
+///    (`RTCAudioSession`, `useManualAudioSession`), иначе активация сессии
+///    без категории роняет приложение на tvOS (`PROTOCOL.md` §6).
 public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRenderTarget {
 
     public weak var delegate: RTCClientDelegate?
     public var onDataMessage: ((String) -> Void)?
 
-    private let factory = RTCPeerConnectionFactory()
+    /// Единственная фабрика на процесс. `static let` инициализируется ровно
+    /// один раз (thread-safe) и не деинициализируется никогда: PeerConnection
+    /// переживает адаптер.
+    private static let peerConnectionFactory = RTCPeerConnectionFactory()
+
     private var peerConnection: RTCPeerConnection?
     private var dataChannel: RTCDataChannel?
     private var remoteVideoTrack: RTCVideoTrack?
-    private var videoView: RTCMTLVideoView?
+    /// Слабая ссылка: вид принадлежит SwiftUI (`VideoSurface`), а трек и без
+    /// того держит рендерер сильно. Слабая ссылка исключает утечку вида
+    /// после закрытия сессии.
+    private weak var videoView: RTCMTLVideoView?
+    /// Кандидаты, пришедшие до offer (`lh/z.java`: `f13293w` + `z.a()`).
     private var pendingCandidates: [RTCIceCandidate] = []
     private var remoteDescriptionSet = false
+    /// После `close()` адаптер не должен ничего трогать: объект могут
+    /// деаллоцировать в любой момент.
+    private var isClosed = false
 
     public override init() {
         super.init()
+    }
+
+    deinit {
+        // Только журнал: трогать нативные объекты из deinit нельзя — неизвестно,
+        // с какой очереди пришло освобождение.
+        AppLogger.shared.debug("rtc: adapter deallocated", category: LogCategory.rtc)
     }
 
     // MARK: - RTCClient
 
     public func configure(iceServers: [IceServer], iceTransportPolicy: IceTransportPolicy) {
         AppLogger.shared.info("rtc: configure (\(iceServers.count) ICE servers, policy=\(iceTransportPolicy == .relay ? "relay" : "all"))", category: LogCategory.rtc)
-        let configuration = RTCConfiguration()
-        // RTCIceServer: initWithURLStrings:username:credential: →
-        // Swift init(urlStrings:username:credential:).
-        configuration.iceServers = iceServers.map { server in
-            RTCIceServer(
-                urlStrings: server.urls,
-                username: server.username ?? "",
-                credential: server.credential ?? ""
-            )
-        }
-        configuration.iceTransportPolicy = (iceTransportPolicy == .relay) ? .relay : .all
-        configuration.sdpSemantics = .unifiedPlan
+        onMain { [weak self] in
+            guard let self = self else { return }
+            // `configure` после `close()` — новый сеанс на том же адаптере:
+            // close() уже освободил все нативные объекты, поэтому оживать
+            // безопасно (молчаливый no-op тут подвесил бы сессию на
+            // `.negotiating`).
+            self.isClosed = false
+            // Повторный `init` от сервера не должен оставлять живой
+            // PeerConnection: закрываем старый до создания нового.
+            self.tearDownPeerConnection(keepVideoView: true)
 
-        // peerConnectionWithConfiguration:constraints:delegate: →
-        // peerConnection(with:constraints:delegate:).
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        peerConnection = factory.peerConnection(with: configuration,
-                                                constraints: constraints,
-                                                delegate: self)
+            let configuration = RTCConfiguration()
+            // RTCIceServer: initWithURLStrings:username:credential: →
+            // Swift init(urlStrings:username:credential:).
+            configuration.iceServers = iceServers.map { server in
+                RTCIceServer(
+                    urlStrings: server.urls,
+                    username: server.username ?? "",
+                    credential: server.credential ?? ""
+                )
+            }
+            configuration.iceTransportPolicy = (iceTransportPolicy == .relay) ? .relay : .all
+            // Конфигурация один-в-один как в Android (`lh/z.java:659-669`):
+            // UNIFIED_PLAN, BALANCED, rtcp-mux REQUIRE, TCP-кандидаты
+            // выключены, ECDSA, pool = 0.
+            configuration.sdpSemantics = .unifiedPlan
+            configuration.bundlePolicy = .balanced
+            configuration.rtcpMuxPolicy = .require
+            configuration.tcpCandidatePolicy = .disabled
+            configuration.keyType = .ecdsa
+            configuration.iceCandidatePoolSize = 0
+
+            // peerConnectionWithConfiguration:constraints:delegate: →
+            // peerConnection(with:constraints:delegate:).
+            let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+            // Аудио — только приём (PROTOCOL.md §6).
+            self.configureAudioSession()
+            // Фабрика общая на процесс — см. инвариант 1.
+            self.peerConnection = Self.peerConnectionFactory.peerConnection(
+                with: configuration,
+                constraints: constraints,
+                delegate: self
+            )
+            self.remoteDescriptionSet = false
+            AppLogger.shared.info("rtc: peer connection created (shared factory)", category: LogCategory.rtc)
+        }
     }
 
     public func setRemoteDescription(_ sdp: String) {
         AppLogger.shared.info("rtc: setRemoteDescription (offer, \(sdp.count) chars)", category: LogCategory.rtc)
-        guard let peerConnection = peerConnection else { return }
-        // Сервер всегда присылает offer (`lh/c0.java`).
-        let description = RTCSessionDescription(type: .offer, sdp: sdp)
-        peerConnection.setRemoteDescription(description) { [weak self] error in
-            guard let self = self else { return }
-            if let error = error {
-                self.notify(error: error)
-                return
+        onMain { [weak self] in
+            guard let self = self, !self.isClosed, let peerConnection = self.peerConnection else { return }
+            // Сервер всегда присылает offer (`lh/c0.java`).
+            let description = RTCSessionDescription(type: .offer, sdp: sdp)
+            peerConnection.setRemoteDescription(description) { [weak self] error in
+                guard let self = self else { return }
+                self.onMain {
+                    if self.isClosed { return }
+                    if let error = error {
+                        self.notify(error: error)
+                        return
+                    }
+                    self.remoteDescriptionSet = true
+                    AppLogger.shared.info("rtc: remote offer applied, creating answer", category: LogCategory.rtc)
+                    // Кандидаты, пришедшие раньше offer, применяем сейчас
+                    // (`lh/z.java:a()` после setRemoteDescription).
+                    let buffered = self.pendingCandidates
+                    self.pendingCandidates.removeAll()
+                    for candidate in buffered {
+                        self.peerConnection?.add(candidate) { _ in }
+                    }
+                    self.createAnswer()
+                }
             }
-            self.remoteDescriptionSet = true
-            AppLogger.shared.info("rtc: remote offer applied, creating answer", category: LogCategory.rtc)
-            // Кандидаты, пришедшие раньше offer, применяем сейчас.
-            let buffered = self.pendingCandidates
-            self.pendingCandidates.removeAll()
-            for candidate in buffered {
-                self.peerConnection?.add(candidate) { _ in }
-            }
-            self.createAnswer()
         }
     }
 
     public func addRemoteCandidate(_ candidate: RemoteIceCandidate) {
+        // Android (`lh/c0.java:101`) строит IceCandidate("", sdpMLineIndex,
+        // candidate) — sdpMid всегда пустой.
         let iceCandidate = RTCIceCandidate(
             sdp: candidate.sdp,
             sdpMLineIndex: Int32(candidate.sdpMLineIndex),
             sdpMid: candidate.sdpMid ?? ""
         )
 
-        if remoteDescriptionSet {
-            peerConnection?.add(iceCandidate) { _ in }
-        } else {
-            pendingCandidates.append(iceCandidate)
+        onMain { [weak self] in
+            guard let self = self, !self.isClosed else { return }
+            if self.remoteDescriptionSet, let peerConnection = self.peerConnection {
+                peerConnection.add(iceCandidate) { _ in }
+            } else {
+                // До offer кандидаты не dropped, а буферизуются.
+                self.pendingCandidates.append(iceCandidate)
+            }
         }
     }
 
     public func setLocalDescription(_ sdp: String) {
-        guard let peerConnection = peerConnection else { return }
-        // Ядро уже промангило SDP; здесь только применяем его как answer.
-        let description = RTCSessionDescription(type: .answer, sdp: sdp)
-        peerConnection.setLocalDescription(description) { [weak self] error in
-            if let error = error {
-                self?.notify(error: error)
-            } else {
-                AppLogger.shared.info("rtc: local answer applied", category: LogCategory.rtc)
+        onMain { [weak self] in
+            guard let self = self, !self.isClosed, let peerConnection = self.peerConnection else { return }
+            // Ядро уже промангило SDP; здесь только применяем его как answer.
+            let description = RTCSessionDescription(type: .answer, sdp: sdp)
+            peerConnection.setLocalDescription(description) { [weak self] error in
+                guard let self = self else { return }
+                self.onMain {
+                    if self.isClosed { return }
+                    if let error = error {
+                        self.notify(error: error)
+                    } else {
+                        AppLogger.shared.info("rtc: local answer applied", category: LogCategory.rtc)
+                    }
+                }
             }
         }
     }
 
     public func sendData(_ text: String) {
-        guard let dataChannel = dataChannel else { return }
-        dataChannel.sendData(RTCDataBuffer(data: Data(text.utf8), isBinary: false))
+        onMain { [weak self] in
+            guard let self = self, !self.isClosed, let dataChannel = self.dataChannel else { return }
+            // Android (`lh/z.java:736`) не шлёт в не-OPEN канал: send в уже
+            // закрытый нативный канал — use-after-free.
+            guard dataChannel.readyState == .open else { return }
+            let accepted = dataChannel.sendData(RTCDataBuffer(data: Data(text.utf8), isBinary: false))
+            if !accepted {
+                AppLogger.shared.warning("rtc: data channel rejected a message (\(text.count) chars)", category: LogCategory.rtc)
+            }
+        }
     }
 
     public func close() {
-        AppLogger.shared.info("rtc: close", category: LogCategory.rtc)
-        dataChannel?.close()
-        dataChannel = nil
-        peerConnection?.close()
-        peerConnection = nil
-        remoteVideoTrack = nil
-        pendingCandidates.removeAll()
-        remoteDescriptionSet = false
+        onMain { [weak self] in
+            guard let self = self, !self.isClosed else { return }
+            self.isClosed = true
+            AppLogger.shared.info("rtc: close", category: LogCategory.rtc)
+            // Полный разбор: канал, рендерер, делегаты, PeerConnection.
+            self.tearDownPeerConnection()
+            self.pendingCandidates.removeAll()
+            self.remoteDescriptionSet = false
+        }
     }
 
     // MARK: - VideoRenderTarget
 
     public func attachVideoView(_ view: UIView) {
-        videoView = view as? RTCMTLVideoView
-        if let view = videoView, let track = remoteVideoTrack {
-            track.add(view)
+        guard !isClosed else { return }
+        guard let metalView = view as? RTCMTLVideoView else {
+            AppLogger.shared.warning("rtc: attachVideoView got \(type(of: view)), expected RTCMTLVideoView — video will not render", category: LogCategory.rtc)
+            return
+        }
+        onMain { [weak self] in
+            guard let self = self, !self.isClosed else { return }
+            // SwiftUI может пересоздать поверхность: старый рендерер снимаем,
+            // иначе трек продолжает рендерить в отцепленный вид.
+            if let previous = self.videoView, previous !== metalView {
+                self.remoteVideoTrack?.remove(previous)
+            }
+            self.videoView = metalView
+            if let track = self.remoteVideoTrack {
+                track.add(metalView)
+            }
+            AppLogger.shared.info("rtc: video view attached (track=\(self.remoteVideoTrack != nil))", category: LogCategory.rtc)
         }
     }
 
     // MARK: - Private
+
+    /// Все колбэки GoogleWebRTC приходят на signaling-Thread; состояние
+    /// адаптера (и `RTCMTLVideoView`) живёт на главной очереди.
+    private func onMain(_ body: @escaping () -> Void) {
+        if Thread.isMainThread {
+            body()
+        } else {
+            DispatchQueue.main.async(execute: body)
+        }
+    }
+
+    /// Разрывает всё, что держит нативные объекты. Порядок как в Android
+    /// `z.d()`: data channel → video sinks → peer connection.
+    ///
+    /// `keepVideoView = true` используется из `configure()`: поверхность
+    /// принадлежит SwiftUI и переживает пересоздание PeerConnection — к новому
+    /// треку её нужно прикрепить заново.
+    private func tearDownPeerConnection(keepVideoView: Bool = false) {
+        if let dataChannel = dataChannel {
+            dataChannel.delegate = nil
+            dataChannel.close()
+        }
+        dataChannel = nil
+
+        if let view = videoView {
+            remoteVideoTrack?.remove(view)
+        }
+        remoteVideoTrack = nil
+        if !keepVideoView {
+            videoView = nil
+        }
+
+        if let peerConnection = peerConnection {
+            peerConnection.delegate = nil
+            peerConnection.close()
+        }
+        peerConnection = nil
+    }
+
+    /// Аудио — только приём (`PROTOCOL.md` §6: на tvOS `audioDeviceModule`
+    /// отключён, но `AVAudioSession` должна быть сконфигурирована приложением:
+    /// активация сессии без категории — падение на tvOS).
+    ///
+    /// Запрещаем WebRTC самому трогать `AVAudioSession`
+    /// (`useManualAudioSession`) и настраиваем playback-only сами. Повторный
+    /// вызов идемпотентен: `setActive:` в `RTCAudioSession` refcount'ный.
+    private func configureAudioSession() {
+        let session = RTCAudioSession.sharedInstance()
+        session.useManualAudioSession = true
+        session.lockForConfiguration()
+        defer { session.unlockForConfiguration() }
+        do {
+            try session.session.setCategory(.playback)
+            try session.setActive(true)
+            session.isAudioEnabled = true
+            AppLogger.shared.info("rtc: audio session configured (playback only)", category: LogCategory.rtc)
+        } catch {
+            // Не пишем ошибку наружу: без звука стрим всё равно работает.
+            AppLogger.shared.warning("rtc: audio session not configured (\(error)) — audio is silent, video is unaffected", category: LogCategory.rtc)
+        }
+    }
 
     private func createAnswer() {
         guard let peerConnection = peerConnection else { return }
@@ -144,13 +312,14 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         peerConnection.answer(for: constraints) { [weak self] sdp, error in
             guard let self = self else { return }
-            if let error = error {
-                self.notify(error: error)
-                return
-            }
-            guard let sdp = sdp else { return }
-            AppLogger.shared.info("rtc: answer created (\(sdp.sdp.count) chars)", category: LogCategory.rtc)
-            DispatchQueue.main.async {
+            self.onMain {
+                if self.isClosed { return }
+                if let error = error {
+                    self.notify(error: error)
+                    return
+                }
+                guard let sdp = sdp else { return }
+                AppLogger.shared.info("rtc: answer created (\(sdp.sdp.count) chars)", category: LogCategory.rtc)
                 self.delegate?.rtcClient(self, didCreateLocalDescription: sdp.sdp)
             }
         }
@@ -158,7 +327,8 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
 
     private func notify(error: Error) {
         AppLogger.shared.error("rtc error: \(error)", category: LogCategory.rtc)
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, !self.isClosed else { return }
             self.delegate?.rtcClient(self, didFailWithError: error)
         }
     }
@@ -186,7 +356,8 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
     public func peerConnection(_ peerConnection: RTCPeerConnection,
                                didChange newState: RTCIceConnectionState) {
         AppLogger.shared.debug("rtc: ICE state → \(newState)", category: LogCategory.rtc)
-        DispatchQueue.main.async {
+        onMain { [weak self] in
+            guard let self = self, !self.isClosed else { return }
             switch newState {
             case .connected, .completed:
                 self.delegate?.rtcClient(self, didChangeState: .connected)
@@ -210,7 +381,8 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
     public func peerConnection(_ peerConnection: RTCPeerConnection,
                                didGenerate candidate: RTCIceCandidate) {
         AppLogger.shared.debug("rtc: ICE candidate generated", category: LogCategory.rtc)
-        DispatchQueue.main.async {
+        onMain { [weak self] in
+            guard let self = self, !self.isClosed else { return }
             self.delegate?.rtcClient(self, didGenerateLocalCandidate: RemoteIceCandidate(
                 sdp: candidate.sdp,
                 sdpMLineIndex: Int(candidate.sdpMLineIndex),
@@ -226,8 +398,14 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
     public func peerConnection(_ peerConnection: RTCPeerConnection,
                                didOpen dataChannel: RTCDataChannel) {
         AppLogger.shared.info("rtc: data channel opened (label=\(dataChannel.label))", category: LogCategory.rtc)
-        self.dataChannel = dataChannel
-        dataChannel.delegate = self
+        onMain { [weak self] in
+            guard let self = self, !self.isClosed else { return }
+            if let previous = self.dataChannel, previous !== dataChannel {
+                previous.delegate = nil
+            }
+            self.dataChannel = dataChannel
+            dataChannel.delegate = self
+        }
     }
 
     // MARK: - Необязательные методы протокола
@@ -236,11 +414,19 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
     public func peerConnection(_ peerConnection: RTCPeerConnection,
                                didAdd rtpReceiver: RTCRtpReceiver,
                                streams: [RTCMediaStream]) {
+        // Трек и его рендерер — только с главной очереди (инвариант 2).
         guard let track = rtpReceiver.track as? RTCVideoTrack else { return }
-        remoteVideoTrack = track
-        AppLogger.shared.info("rtc: remote video track received, view attached=\(videoView != nil)", category: LogCategory.rtc)
-        if let view = videoView {
-            track.add(view)
+        onMain { [weak self] in
+            guard let self = self, !self.isClosed else { return }
+            // Пересоздание трека (renegotiation) — снимаем рендерер со старого.
+            if let previous = self.remoteVideoTrack, previous !== track, let view = self.videoView {
+                previous.remove(view)
+            }
+            self.remoteVideoTrack = track
+            if let view = self.videoView {
+                track.add(view)
+            }
+            AppLogger.shared.info("rtc: remote video track received, view attached=\(self.videoView != nil)", category: LogCategory.rtc)
         }
     }
 }
@@ -252,13 +438,25 @@ extension WebRTCClient: RTCDataChannelDelegate {
     public func dataChannel(_ dataChannel: RTCDataChannel,
                             didReceiveMessageWith buffer: RTCDataBuffer) {
         let text = String(decoding: buffer.data, as: UTF8.self)
-        DispatchQueue.main.async {
+        onMain { [weak self] in
+            guard let self = self, !self.isClosed else { return }
             self.delegate?.rtcClient(self, didReceiveDataMessage: text)
             self.onDataMessage?(text)
         }
     }
 
-    public func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {}
+    public func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {
+        let state = dataChannel.readyState
+        AppLogger.shared.debug("rtc: data channel state → \(state)", category: LogCategory.rtc)
+        if state == .closed || state == .closing {
+            // Канал мёртв: отпускаем ссылку, чтобы `sendData` не пытался
+            // писать в закрытый нативный канал.
+            onMain { [weak self] in
+                guard let self = self, self.dataChannel === dataChannel else { return }
+                self.dataChannel = nil
+            }
+        }
+    }
 }
 
 #endif
