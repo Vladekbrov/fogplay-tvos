@@ -40,7 +40,14 @@ public final class GameControllerInput: ObservableObject {
 
     deinit {
         NotificationCenter.default.removeObserver(self)
-        timer?.invalidate()
+        // Таймер висит на RunLoop.main, а invalidate() у run-loop таймера
+        // разрешён только с той же очереди: deinit может прийти с любой.
+        let timer = self.timer
+        if Thread.isMainThread {
+            timer?.invalidate()
+        } else {
+            DispatchQueue.main.async { timer?.invalidate() }
+        }
     }
 
     // MARK: - Жизненный цикл

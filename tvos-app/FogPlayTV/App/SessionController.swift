@@ -172,13 +172,15 @@ public final class SessionController: ObservableObject {
     }
 
     deinit {
-        logServerTimer?.invalidate()
-        // Сессию и ввод гасим на главной очереди: их объекты трогают UI и
-        // run loop, а deinit может произойти на любом потоке.
+        // Всё, что трогает run loop (Timer) и объекты сессии, гасим на главной
+        // очереди: deinit может произойти на любом потоке, а invalidate()
+        // у таймера, висящего на RunLoop.main, разрешён только с неё.
+        let timer = logServerTimer
         let input = self.input
         let session = self.session
         self.session = nil
         let teardown = {
+            timer?.invalidate()
             input.stop()
             session?.disconnect()
         }
