@@ -32,9 +32,15 @@ jobs:
     # Intel-раннер: arm64 (macos-latest) GitHub стабильно не выдаёт по
     # capacity — джоб висел в очереди часами. Хост не влияет на результат:
     # xcodebuild всё равно собирает tvOS arm64.
-    runs-on: macos-15-intel
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          ls /Applications | grep -i xcode || true
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i tvos || true
 
       - name: Install XcodeGen
         run: brew install xcodegen
