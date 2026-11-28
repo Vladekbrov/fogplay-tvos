@@ -26,7 +26,7 @@ struct LogJournalView: View {
     /// Таймер живёт ровно пока показан экран: в отличие от
     /// `Timer.publish(...).autoconnect()` его можно погасить на `.onDisappear`.
     /// Таймер обновления: SwiftUI сам отменит подписку, когда экран закроется.
-    private let timer = Timer.publish(every: refreshInterval, on: .main, in: .common).autoconnect()
+    private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     private var visible: [LogEntry] {
         onlyProblems ? entries.filter { $0.level >= .warning } : entries
