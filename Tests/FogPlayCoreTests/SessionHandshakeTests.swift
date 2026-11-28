@@ -42,6 +42,14 @@ private final class FakeStompChannel: StompChannel {
             body: body
         ))
     }
+
+    func receiveFrame(command: String, body: String?) {
+        delegate?.stompChannel(self, didReceiveFrame: StompFrame(
+            command: command,
+            headers: [],
+            body: body
+        ))
+    }
 }
 
 private final class FakeRTCClient: RTCClient {
@@ -266,11 +274,24 @@ final class SessionHandshakeTests: XCTestCase {
         XCTAssertEqual(session.state, .finished)
     }
 
-    func testServerErrorMessageFailsSession() {
+    func testMalformedServerMessageDoesNotFailSession() {
+        // Android (lh/c0.java) на неразоборном сообщении только логирует
+        // ошибку и keeps the connection alive - сессия не должна падать.
         session.start()
         stomp.receive(body: "not json")
         if case .failed(let reason) = session.state {
-            XCTAssertTrue(reason.contains("parsing error"))
+            XCTFail("malformed message must not fail the session, got: \(reason)")
+        } else {
+            XCTAssertEqual(session.state, .connected)
+        }
+    }
+
+    func testStompErrorFrameFailsSession() {
+        // Неразоборное сообщение не роняет сессию, но STOMP ERROR - роняет.
+        session.start()
+        stomp.receiveFrame(command: "ERROR", body: "server said no")
+        if case .failed(let reason) = session.state {
+            XCTAssertTrue(reason.contains("STOMP ERROR"))
         } else {
             XCTFail("expected failed state, got \(session.state)")
         }
