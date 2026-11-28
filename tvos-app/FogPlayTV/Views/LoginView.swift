@@ -95,7 +95,7 @@ struct LoginView: View {
                     .buttonBorderShape(.capsule)
 
                 Text("Порт для tvOS. Протокол и ограничения — в README.")
-                    .font(.footnote)
+                    .font(Design.secondary)
                     .foregroundStyle(.secondary)
             }
         }

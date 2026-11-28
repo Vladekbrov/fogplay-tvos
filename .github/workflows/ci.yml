@@ -31,6 +31,15 @@ jobs:
       - name: Run core tests
         run: swift test --parallel
 
+  # Дизайн-правила tvOS (HIG): проверка исходников без компиляции.
+  design-rules:
+    name: Design rules (tvOS HIG)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tvOS design rules
+        run: python tvos-app/tools/check_design_rules.py
+
   # Сборка tvOS-приложения: XcodeGen + xcodebuild.
   # GoogleWebRTC не подключён, поэтому компилируется заглушка RTC —
   # приложение должно собираться всегда.
