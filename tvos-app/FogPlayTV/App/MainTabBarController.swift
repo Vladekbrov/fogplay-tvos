@@ -1,0 +1,40 @@
+import UIKit
+import SwiftUI
+import FogPlayCore
+
+/// Главное меню приложения — нативный `UITabBarController`.
+///
+/// Почему UIKit, а не самопальный таб-бар на SwiftUI: на tvOS система
+/// сама ставит панель пунктов **сверху**, даёт системное размытие,
+/// фокусное поведение, анимацию наведения и подписи — это официальный
+/// паттерн Apple (HIG tvOS, Tab Bar: 3–7 пунктов, у каждого подпись,
+/// панель сверху, полупрозрачная). Дублировать это на SwiftUI значит
+/// получить кривое фокусное поведение и ненативную анимацию.
+///
+/// Содержимое вкладок — SwiftUI-экраны в `UIHostingController`.
+final class MainTabBarController: UITabBarController {
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+
+        viewControllers = [
+            tab(GamesTabView(), title: "Игры", image: "gamecontroller", tag: 0),
+            tab(LibraryTabView(), title: "Библиотека", image: "books.vertical", tag: 1),
+            tab(SessionsTabView(), title: "Компьютеры", image: "desktopcomputer", tag: 2),
+            tab(ProfileTabView(), title: "Профиль", image: "person.crop.circle", tag: 3)
+        ]
+    }
+
+    private func tab<V: View>(_ root: V, title: String, image: String, tag: Int) -> UIHostingController {
+        let hosting = UIHostingController(
+            rootView: root.environmentObject(SessionController.shared)
+        )
+        hosting.tabBarItem = UITabBarItem(
+            title: title,
+            image: UIImage(systemName: image),
+            tag: tag
+        )
+        hosting.view.backgroundColor = .black
+        return hosting
+    }
+}
