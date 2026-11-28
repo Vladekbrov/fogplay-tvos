@@ -62,11 +62,31 @@ struct CatalogView: View {
                 controller.refreshActiveSessions()
             }
             .safeAreaInset(edge: .top) { errorBanner }
-            .popover(isPresented: $showSessions) {
-                sessionsPopover
+            // На tvOS нет классических поповеров — маленькое окно от значка
+            // рисуем оверлеем вправо под панелью инструментов.
+            .overlay {
+                if showSessions || showInfo {
+                    Color.black.opacity(0.45)
+                        .ignoresSafeArea()
+                        .onTapGesture {
+                            showSessions = false
+                            showInfo = false
+                        }
+                }
             }
-            .popover(isPresented: $showInfo) {
-                infoPopover
+            .overlay(alignment: .topTrailing) {
+                if showSessions {
+                    sessionsPopover
+                        .padding(.top, 96)
+                        .padding(.trailing, 48)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if showInfo {
+                    infoPopover
+                        .padding(.top, 96)
+                        .padding(.trailing, 48)
+                }
             }
             .sheet(isPresented: $showJournal) {
                 LogJournalView()
