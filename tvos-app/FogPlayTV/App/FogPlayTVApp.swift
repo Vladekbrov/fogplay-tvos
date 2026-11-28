@@ -3,6 +3,14 @@ import FogPlayCore
 
 @main
 struct FogPlayTVApp: App {
+
+    init() {
+        // Перехват фатальных сбоев ставим раньше всех остальных подсистем:
+        // до журнала, до лог-сервера и до сети. Иначе сбой, случившийся на
+        // старте, снова останется без записи (журнал живёт только в памяти).
+        CrashReporter.install()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

@@ -7,14 +7,24 @@ import FogPlayCore
 /// Зачем: лог-сервер открывается в браузере, но браузер может не достучаться
 /// до Apple TV (роутер с изоляцией клиентов, другая подсеть, VPN на телефоне).
 /// Тогда журнал читают прямо на телевизоре — этот экран и есть резервный путь.
+///
+/// Журнал — кольцо на 3000 записей, но на экран их выводить нельзя: 3000
+/// `.focusable()` строк вешают фокус-движок tvOS и роняют приложение.
+/// Поэтому показываем только хвост, а полный текст уходит в выгрузку.
 struct LogJournalView: View {
     @EnvironmentObject private var controller: SessionController
     @Environment(\.dismiss) private var dismiss
 
     @State private var entries: [LogEntry] = []
     @State private var onlyProblems = false
+    /// Таймер живёт ровно пока показан экран: в отличие от
+    /// `Timer.publish(...).autoconnect()` его можно погасить на `.onDisappear`.
+    @State private var timer: Timer?
 
-    private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+    /// Сколько свежих записей держим на экране.
+    private let visibleLimit = 400
+    /// Интервал обновления журнала на экране.
+    private let refreshInterval: TimeInterval = 2
 
     private var visible: [LogEntry] {
         onlyProblems ? entries.filter { $0.level >= .warning } : entries
@@ -27,7 +37,6 @@ struct LogJournalView: View {
                     header
                     ForEach(visible) { entry in
                         row(entry)
-                            .focusable(true)
                     }
                 }
                 .padding(.horizontal, 60)
@@ -48,8 +57,25 @@ struct LogJournalView: View {
                 }
             }
         }
-        .onAppear(perform: reload)
-        .onReceive(timer) { _ in reload() }
+        .onAppear {
+            reload()
+            startTimer()
+        }
+        .onDisappear {
+            stopTimer()
+        }
+    }
+
+    private func startTimer() {
+        stopTimer()
+        timer = Timer.scheduledTimer(withTimeInterval: refreshInterval, repeats: true) { [weak self] _ in
+            self?.reload()
+        }
+    }
+
+    private func stopTimer() {
+        timer?.invalidate()
+        timer = nil
     }
 
     private var header: some View {
@@ -68,7 +94,7 @@ struct LogJournalView: View {
                     Text("Выгрузка: \(controller.journalUploadStatus)")
                         .foregroundStyle(controller.journalUploadStatus.hasPrefix("ссылка") ? .green : .secondary)
                 }
-                Text("Записей: \(entries.count) — новые сверху, обновление каждые 2 с")
+                Text("Записей: \(entries.count) — новые сверху, обновление каждые \(Int(refreshInterval)) с")
                     .foregroundStyle(.secondary)
             }
             .font(.callout.monospaced())
@@ -106,6 +132,9 @@ struct LogJournalView: View {
     }
 
     private func reload() {
-        entries = AppLogger.shared.entries().reversed()
+        // Копирование 3000 записей на главной очереди стоит десятки
+        // миллисекунд; берём только хвост, чтобы прокрутка не подтормаживала.
+        let all = AppLogger.shared.entries()
+        entries = Array(all.suffix(visibleLimit).reversed())
     }
 }

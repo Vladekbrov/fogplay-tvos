@@ -14,8 +14,9 @@ import FogPlayCore
 /// протокол `RemotePlaySessionDelegate`), а `@MainActor`-init вызывается из
 /// неизованного контекста. Конфайнмент к главной очереди держится по
 /// конструкции: `init`/`start`/`stop` зовутся с UI, `Timer` висит на
-/// `RunLoop.main`, уведомления `GCController` постятся на главной очереди, а
-/// `@Published`-мутации происходят внутри `Task { @MainActor in }`.
+/// `RunLoop.main`, а всё, что трогает `@Published` или объекты GameController,
+/// переводится на главную очередь через `onMain` — на очередь доставки
+/// уведомлений `GCController` полагаться нельзя.
 public final class GameControllerInput: ObservableObject {
 
     public weak var sender: GamepadSender?
@@ -39,7 +40,14 @@ public final class GameControllerInput: ObservableObject {
 
     deinit {
         NotificationCenter.default.removeObserver(self)
-        timer?.invalidate()
+        // Таймер висит на RunLoop.main, а invalidate() у run-loop таймера
+        // разрешён только с той же очереди: deinit может прийти с любой.
+        let timer = self.timer
+        if Thread.isMainThread {
+            timer?.invalidate()
+        } else {
+            DispatchQueue.main.async { timer?.invalidate() }
+        }
     }
 
     // MARK: - Жизненный цикл
@@ -47,7 +55,8 @@ public final class GameControllerInput: ObservableObject {
     public func start() {
         stop()
         refreshControllers()
-        // completionHandler у startWirelessControllerDiscovery без параметров.
+        // completionHandler у startWirelessControllerDiscovery без параметров
+        // и может прийти с фоновой очереди — на главную всё равно уводим.
         GCController.startWirelessControllerDiscovery { [weak self] in
             Task { @MainActor in
                 self?.refreshControllers()
@@ -67,16 +76,32 @@ public final class GameControllerInput: ObservableObject {
         timer?.invalidate()
         timer = nil
         lastSent = nil
+        // Иначе контроллер продолжает искать пары и жрёт батарею после
+        // завершения стрима.
+        GCController.stopWirelessControllerDiscovery()
     }
 
     // MARK: - Контроллеры
 
+    /// Перечитывает список контроллеров. Уведомления GameController приходят
+    /// не гарантированно с главной очереди, а здесь мутируется `@Published`.
     private func refreshControllers() {
-        let controllers = GCController.controllers()
-        controller = controllers.first { $0.extendedGamepad != nil } ?? controllers.first
-        isConnected = controller != nil
-        if let controller = controller {
-            controllerDescription = controller.vendorName ?? "Контроллер"
+        onMain { [weak self] in
+            guard let self = self else { return }
+            let controllers = GCController.controllers()
+            self.controller = controllers.first { $0.extendedGamepad != nil } ?? controllers.first
+            self.isConnected = self.controller != nil
+            if let controller = self.controller {
+                self.controllerDescription = controller.vendorName ?? "Контроллер"
+            }
+        }
+    }
+
+    private func onMain(_ block: @escaping () -> Void) {
+        if Thread.isMainThread {
+            block()
+        } else {
+            DispatchQueue.main.async(execute: block)
         }
     }
 
@@ -85,9 +110,14 @@ public final class GameControllerInput: ObservableObject {
     }
 
     @objc private func controllerDidDisconnect(_ note: Notification) {
+        // Отключившийся контроллер мог быть тем, что мы опрашивали: перечитываем
+        // список, а не полагаемся на объект из уведомления.
         refreshControllers()
-        if controller == nil {
-            lastSent = nil
+        onMain { [weak self] in
+            guard let self = self else { return }
+            if self.controller == nil {
+                self.lastSent = nil
+            }
         }
     }
 
