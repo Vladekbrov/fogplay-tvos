@@ -126,23 +126,23 @@ enum LogUploader {
         // JSON-поля со секретами: {"access_token":"..."} и т.п.
         let jsonSecret = "(?i)(\"(?:access_token|refresh_token|id_token|token|api[_-]?key|secret|password|phone|msisdn|login)\"\\s*:\\s*\")[^\"]*(\")"
         out = out.replacingOccurrences(
-            of: jsonSecret, options: .regularExpression,
-            range: out.startIndex..<out.endIndex, with: "$1***$2")
+            of: jsonSecret, with: "$1***$2",
+            options: .regularExpression, range: out.startIndex..<out.endIndex)
         // Пары key=value / key: value в логах и форматах.
         let kvSecret = "(?i)((?:access[_-]?token|refresh[_-]?token|id[_-]?token|token|api[_-]?key|secret|password|otp|sms[_-]?code|confirmation[_-]?code|code)\\s*[:=]\\s*)[^\\s,&\"]+"
         out = out.replacingOccurrences(
-            of: kvSecret, options: .regularExpression,
-            range: out.startIndex..<out.endIndex, with: "$1***")
+            of: kvSecret, with: "$1***",
+            options: .regularExpression, range: out.startIndex..<out.endIndex)
         // Authorization: Basic/Bearer <...>
         let auth = "(?i)(authorization\\s*[:=]\\s*(?:basic|bearer)\\s+)\\S+"
         out = out.replacingOccurrences(
-            of: auth, options: .regularExpression,
-            range: out.startIndex..<out.endIndex, with: "$1***")
+            of: auth, with: "$1***",
+            options: .regularExpression, range: out.startIndex..<out.endIndex)
         // Телефоны в любом виде: +7…, 7…, 8… (11 цифр с разделителями).
         let phone = "(?<![0-9])(?:\\+?7|8)[0-9][0-9\\s\\-()]{8,12}[0-9](?![0-9])"
         out = out.replacingOccurrences(
-            of: phone, options: .regularExpression,
-            range: out.startIndex..<out.endIndex, with: "***")
+            of: phone, with: "***",
+            options: .regularExpression, range: out.startIndex..<out.endIndex)
         return out
     }
 
