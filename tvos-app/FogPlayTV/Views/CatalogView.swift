@@ -5,7 +5,9 @@ import FogPlayCore
 struct CatalogView: View {
     @EnvironmentObject private var controller: SessionController
     @State private var showJournal = false
-    @State private var detailGame: FogplayGame?
+    @State private var pickerGame: FogplayGame?
+    @State private var showSessions = false
+    @State private var showInfo = false
 
     private let columns = [
         GridItem(.adaptive(minimum: 300, maximum: 380), spacing: 32)
@@ -20,7 +22,7 @@ struct CatalogView: View {
                     LazyVGrid(columns: columns, spacing: 48) {
                         ForEach(controller.games, id: \.id) { game in
                             GameCard(game: game) {
-                                detailGame = game
+                                pickerGame = game
                             }
                         }
                     }
@@ -31,11 +33,23 @@ struct CatalogView: View {
             .navigationTitle("Каталог")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
-                    Button("Обновить") { controller.loadGames() }
-                        .disabled(controller.isBusy)
-                    Button("Журнал") { showJournal = true }
+                    logo
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        showSessions = true
+                        controller.refreshActiveSessions()
+                    } label: {
+                        Image(systemName: "desktopcomputer")
+                    }
+                    Button {
+                        showInfo = true
+                    } label: {
+                        Image(systemName: "info.circle")
+                    }
+                    Button("Журнал") { showJournal = true }
+                    Button("Обновить") { controller.loadGames() }
+                        .disabled(controller.isBusy)
                     if controller.isBusy {
                         ProgressView()
                     }
@@ -43,16 +57,88 @@ struct CatalogView: View {
                 }
             }
             .overlay(alignment: .bottom) { logFooter }
+            .onAppear {
+                // Всегда спрашиваем API: после перезахода в приложение сессию нужно уметь занятый компьютер.
+                controller.refreshActiveSessions()
+            }
             .safeAreaInset(edge: .top) { errorBanner }
+            .popover(isPresented: $showSessions) {
+                sessionsPopover
+            }
+            .popover(isPresented: $showInfo) {
+                infoPopover
+            }
             .sheet(isPresented: $showJournal) {
                 LogJournalView()
                     .environmentObject(controller)
             }
-            .sheet(item: $detailGame) { game in
-                GameDetailView(game: game)
+            .sheet(item: $pickerGame) { game in
+                ComputerPickerView(game: game)
                     .environmentObject(controller)
             }
         }
+    }
+
+    /// Логотип слева — как на сайте. SVG нативно не
+    /// рендерится, поэтому — текстовая версия той же марки.
+    private var logo: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "cloud.fill")
+                .font(.title2)
+            Text("FogPlay")
+                .font(.title3)
+                .bold()
+        }
+    }
+
+    /// Маленькое окно от значка компьютера: занятые компьютеры
+    /// и их освобождение (как на сайте).
+    private var sessionsPopover: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Занятые компьютеры")
+                .font(.headline)
+
+            if controller.activeSessions.isEmpty {
+                Text("Нет арендованных компьютеров")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(controller.activeSessions) { session in
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(session.computerName ?? "компьютер")
+                                .font(.callout)
+                            Text("сессия \(session.hash.prefix(10))…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 12)
+                        Button("Освободить", role: .destructive) {
+                            controller.finishActiveSession(hash: session.hash)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
+
+            Button("Обновить") { controller.refreshActiveSessions() }
+                .buttonStyle(.borderless)
+        }
+        .padding(32)
+        .frame(width: 540)
+    }
+
+    private var infoPopover: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("FogPlay tvOS")
+                .font(.headline)
+            Text("Версия \(controller.appVersion) (сборка \(controller.appBuild))")
+                .font(.caption)
+            Text("Для диагностики — кнопка «Журнал».")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(32)
+        .frame(width: 440)
     }
 
     /// Сообщение об ошибке: раньше `errorText` показывался только в пустом
@@ -188,13 +274,17 @@ private struct GameCard: View {
     /// Значки поверх картинки, справа сверху — как на сайте.
     private var badges: some View {
         VStack(spacing: 6) {
-            savesBadge
+            if savesSupported {
+                savesBadge
+            }
             if game.gamepad == "1" {
                 gamepadBadge
             }
         }
         .padding(8)
     }
+
+    private var savesSupported: Bool { game.savesOnline == "1" }
 
     private var savesBadge: some View {
         let supported = game.savesOnline == "1"

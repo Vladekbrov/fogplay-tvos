@@ -9,7 +9,6 @@ import FogPlayCore
 /// полей на экране намеренно нет: всё лишнее уехало в «Журнал».
 struct StreamView: View {
     @EnvironmentObject private var controller: SessionController
-    @State private var menuOpen = false
 
     var body: some View {
         ZStack {
@@ -22,13 +21,9 @@ struct StreamView: View {
                 metricsOverlay
             }
 
-            if menuOpen {
+            if controller.streamMenuOpen {
                 streamMenu
             }
-        }
-        // Кнопка «Назад»/Menu на пульте открывает и закрывает меню сессии.
-        .onExitCommand {
-            menuOpen.toggle()
         }
     }
 
@@ -81,7 +76,7 @@ struct StreamView: View {
                 .buttonStyle(.bordered)
 
                 Button("Выйти из сессии", role: .destructive) {
-                    menuOpen = false
+                    controller.closeStreamMenu()
                     controller.stopStream()
                 }
                 .buttonStyle(.borderedProminent)

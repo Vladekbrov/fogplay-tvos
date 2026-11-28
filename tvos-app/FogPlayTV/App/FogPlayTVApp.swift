@@ -55,5 +55,10 @@ struct RootView: View {
                 controller.stopStream()
             }
         }
+        // Кнопка «Назад»/B на пульте: во время стрима открывает и закрывает
+        // меню сессии и НЕ уводит приложение на главный экран.
+        .onExitCommand {
+            controller.toggleStreamMenu()
+        }
     }
 }

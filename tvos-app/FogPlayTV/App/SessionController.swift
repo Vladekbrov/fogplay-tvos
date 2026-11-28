@@ -67,13 +67,17 @@ public final class SessionController: ObservableObject {
     @Published public private(set) var journalUploadStatus: String = ""
     /// Метрики на экране стрима (пинг, fps, дропы, разрешение).
     @Published public private(set) var metricsEnabled = false
+    /// Меню сессии поверх стрима (открывается кнопкой «Назад» на пульте).
+    @Published public private(set) var streamMenuOpen = false
     /// Компьютеры для выбранной игры (экран выбора, как на сайте).
     @Published public private(set) var computers: [FogplayComputer] = []
     /// Активные сессии — занятые компьютеры, которые можно освободить.
     @Published public private(set) var activeSessions: [FogplaySession] = []
-    /// Фильтры списка компьютеров: облачные сейвы / свой Steam-аккаунт.
+    /// Фильтры списка компьютеров: облачные сейвы / свой Steam-аккаунт /
+    /// нужен ли Steam на самом компьютере.
     @Published public private(set) var savesFilter: ComputerFilter = .any
     @Published public private(set) var steamFilter: ComputerFilter = .any
+    @Published public private(set) var steamGameFilter: ComputerFilter = .any
     /// Три плитки авто-подбора, как на сайте (лучшая цена / выбор геймеров /
     /// мощный).
     @Published public private(set) var autoCandidates: AutoCandidates?
@@ -261,6 +265,23 @@ public final class SessionController: ObservableObject {
         }
     }
 
+    /// Меню сессии поверх стрима: открывается/закрывается кнопкой «Назад»
+    /// на пульте. Обработка на уровне приложения — иначе tvOS уводит
+    /// приложение на главный экран при нажатии B.
+    public func toggleStreamMenu() {
+        onMain { [weak self] in
+            guard let self = self else { return }
+            guard self.phase == .streaming || self.phase == .connecting else { return }
+            self.streamMenuOpen.toggle()
+        }
+    }
+
+    public func closeStreamMenu() {
+        onMain { [weak self] in
+            self?.streamMenuOpen = false
+        }
+    }
+
     /// Запуск пинга и сбора метрик (вызывается при подключении сигналинга).
     private func startStreamMetrics() {
         stopStreamMetrics()
@@ -424,10 +445,20 @@ public func testLogServer() {
         Task { @MainActor [weak self] in
             guard let self = self else { return }
             do {
-                let games = try await self.api.games(page: 1, gamepad: true)
-                self.games = games
+                // Полный каталог: без фильтра по геймпаду и со всеми
+                // страницами (сайт отдаёт весь список, а не только игры
+                // с геймпадом).
+                var all: [FogplayGame] = []
+                var page = 1
+                while page <= 10 {
+                    let batch = try await self.api.games(page: page)
+                    all.append(contentsOf: batch)
+                    if batch.count < 50 { break }
+                    page += 1
+                }
+                self.games = all
                 self.isBusy = false
-                self.statusText = games.isEmpty ? "Каталог пуст" : "Игр: \(games.count)"
+                self.statusText = all.isEmpty ? "Каталог пуст" : "Игр: \(all.count)"
             } catch {
                 self.isBusy = false
                 self.errorText = self.describe(error)
@@ -474,7 +505,15 @@ public func testLogServer() {
                     hasStoreAccount: self.steamFilter == .any ? nil : 1
                 )
                 let list = FogplayComputer.parseArray(json)
-                self.computers = list
+                // «Нужен Steam» — клиентский фильтр: в API такого параметра
+                // нет, отсеиваем по need_steam_account сами.
+                let filtered: [FogplayComputer]
+                switch self.steamGameFilter {
+                case .yes: filtered = list.filter { $0.needSteamAccount }
+                case .no: filtered = list.filter { !$0.needSteamAccount }
+                case .any: filtered = list
+                }
+                self.computers = filtered
                 self.isBusy = false
                 self.statusText = list.isEmpty ? "компьютеров нет" : "компьютеров: \(list.count)"
             } catch {
@@ -503,6 +542,10 @@ public func testLogServer() {
 
     public func setSteamFilter(_ filter: ComputerFilter) {
         onMain { [weak self] in self?.steamFilter = filter }
+    }
+
+    public func setSteamGameFilter(_ filter: ComputerFilter) {
+        onMain { [weak self] in self?.steamGameFilter = filter }
     }
 
     /// Актуальные сессии (занятые компьютеры).

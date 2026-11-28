@@ -22,6 +22,7 @@ struct ComputerPickerView: View {
                         activeSessionsSection
                     }
                     filtersSection
+                    descriptionSection
                     computersSection
                 }
                 .padding(48)
@@ -181,14 +182,21 @@ struct ComputerPickerView: View {
 
     private var filtersSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            filterRow(title: "Облачные сейвы", selection: controller.savesFilter) { filter in
-                controller.setSavesFilter(filter)
-                controller.loadComputers(gameId: game.id)
+            // Фильтр сейвов — только если игра их вообще поддерживает (как на сайте).
+            if game.savesOnline == "1" {
+                filterRow(title: "Поддержка сейвов", selection: controller.savesFilter) { filter in
+                    controller.setSavesFilter(filter)
+                    controller.loadComputers(gameId: game.id)
+                }
             }
-            filterRow(title: "Свой Steam-аккаунт", selection: controller.steamFilter) { filter in
+            filterRow(title: "Свой аккаунт Steam", selection: controller.steamFilter) { filter in
                 controller.setSteamFilter(filter)
                 controller.loadComputers(gameId: game.id)
                 controller.loadAutoCandidates(gameId: game.id)
+            }
+            filterRow(title: "Нужен Steam", selection: controller.steamGameFilter) { filter in
+                controller.setSteamGameFilter(filter)
+                controller.loadComputers(gameId: game.id)
             }
         }
     }
@@ -225,6 +233,22 @@ struct ComputerPickerView: View {
                     computerRow(computer)
                 }
                 .buttonStyle(.plain)
+            }
+        }
+    }
+
+    /// Описание игры — ниже фильтров, как на сайте.
+    private var descriptionSection: some View {
+        Group {
+            if let description = game.description, !description.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Описание")
+                        .font(.headline)
+                    Text(description)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

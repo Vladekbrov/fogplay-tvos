@@ -142,15 +142,18 @@ public final class GameControllerInput: ObservableObject {
     // MARK: - Маппинг
 
     private func apply(micro pad: GCMicroGamepad, to state: inout GamepadState) {
-        // Siri Remote: D-pad + две кнопки. Это минимум, который отдаёт GameController.
+        // Siri Remote: точка касания (аналоговый dpad) + A + X. Цифровые
+        // кнопки dpad — для игр, которые читают именно кнопки.
         state.set(.dpadUp, pressed: pressed(pad.dpad.up))
         state.set(.dpadDown, pressed: pressed(pad.dpad.down))
         state.set(.dpadLeft, pressed: pressed(pad.dpad.left))
         state.set(.dpadRight, pressed: pressed(pad.dpad.right))
         state.set(.south, pressed: pressed(pad.buttonA))
         state.set(.east, pressed: pressed(pad.buttonX))
-        // Кнопка Menu у Siri Remote перехватывается системой tvOS (выход на
-        // главный экран), поэтому в wire-сообщения не попадает.
+        // Точка касания пульта — ещё и аналоговый стик: игры читают левый
+        // стик (leftX/leftY). Android-оси: -1 — вверх/влево, поэтому Y инвертируем.
+        state.set(.leftX, value: Double(pad.dpad.xAxis.value))
+        state.set(.leftY, value: Double(-pad.dpad.yAxis.value))
     }
 
     private func apply(extended pad: GCExtendedGamepad, to state: inout GamepadState) {
