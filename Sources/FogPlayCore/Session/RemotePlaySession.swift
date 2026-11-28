@@ -338,6 +338,10 @@ extension RemotePlaySession: StompChannelDelegate {
         guard state != .failed(reason), state != .finished else { return }
         AppLogger.shared.error("session FAILED: \(reason)", category: LogCategory.session)
         state = .failed(reason)
+        // Сессия мертва — освобождаем WebRTC (PeerConnection, рендерер,
+        // data channel), иначе они висят до следующего stopStream().
+        // close() сам уходит на главную очередь.
+        rtc.close()
         delegate?.remotePlaySession(self, didFailWithError: SessionError.failed(reason))
     }
 }

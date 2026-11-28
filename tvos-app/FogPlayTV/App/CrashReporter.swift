@@ -56,7 +56,7 @@ enum CrashReporter {
     /// SIGILL/SIGTRAP/SIGABRT ловят и проверки Swift (`precondition`,
     /// выход за границы массива, `fatalError`), SIGSEGV/SIGBUS/SIGFPE —
     /// ошибки памяти и обращений к памяти.
-    static let crashSignals: [Int32] = [SIGILL, SIGABRT, SIGFPE, SIGBUS, SIGSEGV, SIGTRAP, SIGPIPE]
+    static let crashSignals: [Int32] = [SIGILL, SIGABRT, SIGFPE, SIGBUS, SIGSEGV, SIGTRAP]
 
     /// Сколько строк файла сбоя переносим в журнал: журнал — кольцо на
     /// 3000 записей, забивать его одним сбоем нельзя.
@@ -87,6 +87,10 @@ enum CrashReporter {
         for signalNumber in crashSignals {
             signal(signalNumber, crashSignalHandler)
         }
+        // Сетевое приложение пишет в сокеты, которые сервер может закрыть
+        // раньше нас: SIGPIPE по умолчанию убивает процесс. Он должен
+        // игнорироваться, а не приводить к падению приложения.
+        signal(SIGPIPE, SIG_IGN)
 
         AppLogger.shared.info(
             "crash reporter: перехват установлен (файл \(crashFileName), fd \(crashFileFD),"

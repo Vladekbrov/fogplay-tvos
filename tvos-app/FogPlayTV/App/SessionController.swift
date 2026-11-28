@@ -831,6 +831,9 @@ extension SessionController: RemotePlaySessionDelegate {
             guard let self = self else { return }
             self.errorText = self.describe(error)
             self.isBusy = false
+            // Сессия мертва: освобождаем PeerConnection и видео-рендерер,
+            // иначе они висят до следующего stopStream().
+            self.teardownStream()
         }
     }
 
