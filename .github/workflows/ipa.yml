@@ -19,6 +19,7 @@ on:
       - 'tvos-app/FogPlayTV/Playback/**'
       - 'tvos-app/FogPlayTV/App/**'
       - 'tvos-app/FogPlayTV/Views/**'
+      - 'tvos-app/FogPlayTV/Design/**'
       - 'tvos-app/FogPlayTV/Input/**'
       - 'tvos-app/project.yml'
       - 'tvos-app/tools/**'
