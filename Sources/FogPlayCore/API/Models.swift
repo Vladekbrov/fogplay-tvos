@@ -236,6 +236,7 @@ public struct FogplayComputer: Equatable, Identifiable {
         self.saveSupport = saveSupport
         self.needSteamAccount = needSteamAccount
         self.isCompatibleVersion = isCompatibleVersion
+        self.pings = pings
     }
 
     /// Лучший (минимальный) пинг до серверов; `nil` — нет данных.
