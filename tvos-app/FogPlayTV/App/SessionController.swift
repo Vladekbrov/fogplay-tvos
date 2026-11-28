@@ -63,6 +63,8 @@ public final class SessionController: ObservableObject {
     /// Результат самопроверки лог-сервера (запрос на 127.0.0.1 тем же
     /// путём, что и браузер): отличает «сервер мёртв» от «сеть не пускает».
     @Published public private(set) var logServerStatus: String = "не проверялся"
+    /// Статус выгрузки журнала в интернет (ссылка, которую открывает агент).
+    @Published public private(set) var journalUploadStatus: String = ""
 
     // MARK: - Зависимости
 
@@ -173,6 +175,25 @@ public final class SessionController: ObservableObject {
             AppLogger.shared.info("самопроверка лог-сервера: \(status)", category: LogCategory.app)
             DispatchQueue.main.async {
                 self?.logServerStatus = status
+            }
+        }
+    }
+
+    /// Выгружает очищенный журнал в интернет и показывает ссылку: приставка
+    /// и ПК могут быть в разных сетях, а ссылку откроет агент на ПК.
+    public func uploadJournal() {
+        journalUploadStatus = "выгружаю журнал…"
+        LogUploader.upload(journal: AppLogger.shared.exportText()) { [weak self] result in
+            let status: String
+            switch result {
+            case .success(let url):
+                status = "ссылка: \(url)"
+            case .failure(let error):
+                status = "не вышло: \(error.localizedDescription)"
+            }
+            AppLogger.shared.info("выгрузка журнала: \(status)", category: LogCategory.app)
+            DispatchQueue.main.async {
+                self?.journalUploadStatus = status
             }
         }
     }

@@ -42,6 +42,7 @@ struct LogJournalView: View {
                     Button(onlyProblems ? "Все записи" : "Только проблемы") {
                         onlyProblems.toggle()
                     }
+                    Button("Выгрузить журнал") { controller.uploadJournal() }
                     Button("Проверить сервер") { controller.testLogServer() }
                     Button("Обновить") { reload() }
                 }
@@ -63,6 +64,10 @@ struct LogJournalView: View {
                 }
                 Text("Самопроверка: \(controller.logServerStatus)")
                     .foregroundStyle(controller.logServerStatus.hasPrefix("✓") ? .green : .secondary)
+                if !controller.journalUploadStatus.isEmpty {
+                    Text("Выгрузка: \(controller.journalUploadStatus)")
+                        .foregroundStyle(controller.journalUploadStatus.hasPrefix("ссылка") ? .green : .secondary)
+                }
                 Text("Записей: \(entries.count) — новые сверху, обновление каждые 2 с")
                     .foregroundStyle(.secondary)
             }
