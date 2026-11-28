@@ -305,3 +305,47 @@ GitHub не выдаются по capacity (джобы висели в очер�
 Порт сделан в исследовательских целях по собственноручно распакованному APK.
 Использование клиента FogPlay регулируется пользовательским соглашением МТС;
 перед реальным использованием убедитесь, что это не нарушает условия сервиса.
+
+---
+
+## Дизайн (tvOS HIG + Liquid Glass)
+
+Дизайн-система — по официальным правилам Apple для tvOS. Правила живут
+скиллами в окружении (~/.config/opencode/skills):
+
+* **tvos-design** — 49 правил HIG: FOCUS-01..09 (фокус), REMOTE-01..08
+  (Siri Remote), DISTANCE-01..07 (10-foot UI), SHELF, MEDIA, TAB, ACCESS
+  + таблица анти-паттернов TV;
+* **liquid-glass** — правила Liquid Glass (OS 26+): стекло только для
+  функциональных элементов, никогда для контента; на tvOS система сама
+  даёт стекло кнопкам при фокусе; всегда `#available(tvOS 26, *)` +
+  фолбэк на материалы.
+
+### Токены
+
+`tvos-app/FogPlayTV/Design/DesignSystem.swift`:
+
+| Токен | Значение | Правило |
+|---|---|---|
+| `Design.safeInset` | 60pt | DISTANCE-06 (безопасная зона TV) |
+| `Design.catalogColumns` | 6 | DISTANCE-05 (ряд из 5–7 карточек) |
+| `Design.gridSpacing` | 28pt | DISTANCE-05 |
+| `Design.radiusCard/radiusPanel` | 20 / 28 | согласованные радиусы |
+| `Design.focusScale` | 1.06 | FOCUS-01 (1.05–1.1) |
+| `Design.cardMinWidth/Height` | 250x150pt | FOCUS-05 |
+| `Design.cardTitle` | .title (28pt) | DISTANCE-01 |
+| `Design.screenTitle` | .largeTitle | DISTANCE-01 |
+
+`tvos-app/FogPlayTV/Design/GlassStyles.swift` — `glassPanel`,
+`glassPill`, `glassBadge`, `GlassGroup`: Liquid Glass на tvOS 26,
+материалы (.ultraThickMaterial) на tvOS 17-18.
+
+### Проверка в облаке
+
+`tvos-app/tools/check_design_rules.py` (job **Design rules** в CI) ловит
+greppable-нарушения: типографику ниже 10-foot минимума (DS-01),
+захардкоженные размеры < 20pt (DS-02), `glassEffect` без
+`#available`-гарда (DS-03), магические отступы сетки (DS-04).
+
+Сборка идёт на `macos-26` (Xcode 26, tvOS 26 SDK) — он нужен для
+компиляции Liquid Glass; на старом SDK `Glass` недоступен.
