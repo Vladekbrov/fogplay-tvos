@@ -50,6 +50,16 @@ public enum RTCConnectionState: Equatable {
 
 /// Шем WebRTC: реализация (GoogleWebRTC / WebRTC.framework) — в app-target,
 /// в тестах — фейк. Ядро не зависит от платформенного API.
+///
+/// Контракт потоков: ядро вызывает все методы с главной очереди (STOMP-транспорт
+/// доставляет кадры на main). Реализация обязана держать своё состояние там же:
+/// колбэки GoogleWebRTC приходят на signaling-Thread, и любой выход к делегату,
+/// видео-виду или общему состоянию без hop'а на main — обращение к UIKit не с
+/// главной очереди.
+///
+/// `close()` — полное освобождение ресурсов: после него объект должен быть
+/// безопасен для деаллокации (делегаты обнулены, таймеры остановлены, вид
+/// отцеплён), а повторные вызовы — безопасны (idempotent).
 public protocol RTCClient: AnyObject {
     var delegate: RTCClientDelegate? { get set }
 
@@ -72,6 +82,7 @@ public protocol RTCClient: AnyObject {
     func close()
 }
 
+/// Все методы делегата вызываются с главной очереди.
 public protocol RTCClientDelegate: AnyObject {
     /// Локальный answer создан (до setLocalDescription).
     func rtcClient(_ client: RTCClient, didCreateLocalDescription sdp: String)
