@@ -88,7 +88,7 @@ public final class SessionController: ObservableObject {
     private var pingTimer: Timer?
     private var metricsTimer: Timer?
     /// Время отправки пингов (ts -> момент отправки) для измерения RTT.
-    private var lastPingSentAt: [Int64: TimeInterval] = [:])
+    private var lastPingSentAt: [Int64: TimeInterval] = [:]
     /// Поверхность рендера, отданная SwiftUI до появления RTC-клиента.
     /// Во время `.connecting` экран стрима уже показан, а `rtcClient`
     /// создаётся только после ответа сервера — без повторного attach видео
@@ -263,13 +263,12 @@ public final class SessionController: ObservableObject {
         }
         metricsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let self = self else { return }
-            self.rtcClient?.fetchVideoStatistics { stats in
-                DispatchQueue.main.async {
-                    guard let self = self else { return }
-                    self.streamMetrics.fps = stats.fps
-                    self.streamMetrics.frameDrops = stats.frameDrops
+            self.rtcClient?.fetchVideoStatistics { [weak self] stats in
+                self?.onMain {
+                    self?.streamMetrics.fps = stats.fps
+                    self?.streamMetrics.frameDrops = stats.frameDrops
                     if stats.width > 0 && stats.height > 0 {
-                        self.streamMetrics.resolution = "\(stats.width)×\(stats.height)"
+                        self?.streamMetrics.resolution = "\(stats.width)×\(stats.height)"
                     }
                 }
             }

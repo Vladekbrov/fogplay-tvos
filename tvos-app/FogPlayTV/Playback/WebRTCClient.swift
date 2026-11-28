@@ -214,7 +214,7 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
                 completion(VideoStatistics())
                 return
             }
-            pc.statisticsWithCompletionHandler { report in
+            pc.statistics(completionHandler: { report in
                 var stats = VideoStatistics()
                 for (_, entry) in report.statistics {
                     guard entry.type == "inbound-rtp" else { continue }
@@ -229,7 +229,7 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
                     if let height = Self.numberValue(values["frameHeight"]) { stats.height = height }
                 }
                 completion(stats)
-            }
+            })
         }
     }
 
