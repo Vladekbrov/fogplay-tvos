@@ -234,7 +234,8 @@ private func crashSignalHandler(_ signal: Int32) {
         appendCString("  #", to: buffer, length: &length, capacity: crashBufferCapacity)
         appendDecimal(index, to: buffer, length: &length, capacity: crashBufferCapacity)
         appendCString(" 0x", to: buffer, length: &length, capacity: crashBufferCapacity)
-        let address = frames[Int(index)]?.bitPattern ?? 0
+        let frame = frames[Int(index)]
+        let address = frame.map { UInt(bitPattern: UnsafeRawPointer($0)) } ?? 0
         appendHex(address, to: buffer, length: &length, capacity: crashBufferCapacity)
         appendCString("\n", to: buffer, length: &length, capacity: crashBufferCapacity)
         index += 1
@@ -253,9 +254,9 @@ private func crashSignalHandler(_ signal: Int32) {
 }
 
 /// Возвращает сигналу поведение по умолчанию и поднимает его повторно.
-private func terminateAsBefore(_ signal: Int32) {
-    signal(signal, SIG_DFL)
-    raise(signal)
+private func terminateAsBefore(_ signalNumber: Int32) {
+    signal(signalNumber, SIG_DFL)
+    raise(signalNumber)
 }
 
 // MARK: - Асинхронно-сигнальное форматирование

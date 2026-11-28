@@ -17,14 +17,16 @@ struct LogJournalView: View {
 
     @State private var entries: [LogEntry] = []
     @State private var onlyProblems = false
-    /// Таймер живёт ровно пока показан экран: в отличие от
-    /// `Timer.publish(...).autoconnect()` его можно погасить на `.onDisappear`.
-    @State private var timer: Timer?
 
     /// Сколько свежих записей держим на экране.
     private let visibleLimit = 400
     /// Интервал обновления журнала на экране.
     private let refreshInterval: TimeInterval = 2
+
+    /// Таймер живёт ровно пока показан экран: в отличие от
+    /// `Timer.publish(...).autoconnect()` его можно погасить на `.onDisappear`.
+    /// Таймер обновления: SwiftUI сам отменит подписку, когда экран закроется.
+    private let timer = Timer.publish(every: refreshInterval, on: .main, in: .common).autoconnect()
 
     private var visible: [LogEntry] {
         onlyProblems ? entries.filter { $0.level >= .warning } : entries
@@ -57,25 +59,8 @@ struct LogJournalView: View {
                 }
             }
         }
-        .onAppear {
-            reload()
-            startTimer()
-        }
-        .onDisappear {
-            stopTimer()
-        }
-    }
-
-    private func startTimer() {
-        stopTimer()
-        timer = Timer.scheduledTimer(withTimeInterval: refreshInterval, repeats: true) { [weak self] _ in
-            self?.reload()
-        }
-    }
-
-    private func stopTimer() {
-        timer?.invalidate()
-        timer = nil
+        .onAppear { reload() }
+        .onReceive(timer) { _ in reload() }
     }
 
     private var header: some View {

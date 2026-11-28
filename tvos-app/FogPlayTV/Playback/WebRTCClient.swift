@@ -108,7 +108,7 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
             configuration.bundlePolicy = .balanced
             configuration.rtcpMuxPolicy = .require
             configuration.tcpCandidatePolicy = .disabled
-            configuration.keyType = .ecdsa
+            configuration.keyType = .ECDSA
             configuration.iceCandidatePoolSize = 0
 
             // peerConnectionWithConfiguration:constraints:delegate: →
@@ -292,7 +292,7 @@ public final class WebRTCClient: NSObject, RTCClient, DataChannelSink, VideoRend
     /// вызов идемпотентен: `setActive:` в `RTCAudioSession` refcount'ный.
     private func configureAudioSession() {
         let session = RTCAudioSession.sharedInstance()
-        session.useManualAudioSession = true
+        session.useManualAudio = true
         session.lockForConfiguration()
         defer { session.unlockForConfiguration() }
         do {
