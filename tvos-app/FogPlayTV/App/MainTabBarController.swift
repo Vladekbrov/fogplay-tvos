@@ -7,6 +7,25 @@ import FogPlayCore
 /// Почему UIKit: на tvOS панель пунктов **сверху**, системное размытие,
 /// фокусное поведение и анимации берёт на себя система — это официальный
 /// паттерн Apple (HIG tvOS, Tab Bar: 3–7 пунктов, у каждого подпись).
+/// `UIHostingController`, который всегда растягивает свой вид на весь
+/// доступный прямоугольник.
+///
+/// Без этого SwiftUI-контент внутри `UITabBarController` берёт свой
+/// «идеальный» размер и рисуется блоком по центру экрана — баг «чёрный
+/// прямоугольник в рамке» с системным размытым фоном по краям. Один
+/// `.frame(maxWidth: .infinity, ...)` на root view не спасает: размер
+/// самого hosting-view решает UIKit.
+final class FillHostingController<Content: View>: UIHostingController<Content> {
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard let superview = view.superview else { return }
+        if view.frame != superview.bounds {
+            view.frame = superview.bounds
+        }
+    }
+}
+
 final class MainTabBarController: UITabBarController {
 
     override func viewDidLoad() {
@@ -36,7 +55,7 @@ final class MainTabBarController: UITabBarController {
         // UIHostingController берёт собственный (контентный) размер SwiftUI, и
         // вкладка рисуется квадратным блоком по центру экрана вместо того,
         // чтобы растянуться на 1920x1080.
-        let hosting = UIHostingController(
+        let hosting = FillHostingController(
             rootView: root
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .environmentObject(SessionController.shared)
