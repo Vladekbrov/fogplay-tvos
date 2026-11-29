@@ -204,17 +204,39 @@ struct GameServerView: View {
 
             HStack(spacing: 12) {
                 ForEach(SessionController.ComputerFilter.allCases, id: \.self) { filter in
-                    Button {
+                    filterChip(filter, selected: selection == filter) {
                         onChange(filter)
-                    } label: {
-                        Text(filter.label)
-                            .font(DS.secondary)
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, 10)
                     }
-                    .buttonStyle(selection == filter ? .borderedProminent : .bordered)
-                    .tint(DS.brand)
                 }
+            }
+        }
+    }
+
+    /// Чип фильтра: выбранный — плотная кнопка акцентом МТС, остальные —
+    /// контурные. Выбор виден и по стилю кнопки, и по цвету (FOCUS-01:
+    /// никогда только цветом). Разные стили кнопок нельзя выбрать тернарником
+    /// — тип не выводится, поэтому ветви через `Group`.
+    private func filterChip(_ filter: SessionController.ComputerFilter,
+                            selected: Bool,
+                            action: @escaping () -> Void) -> some View {
+        Group {
+            if selected {
+                Button(action: action) {
+                    Text(filter.label)
+                        .font(DS.secondary)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 10)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DS.brand)
+            } else {
+                Button(action: action) {
+                    Text(filter.label)
+                        .font(DS.secondary)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 10)
+                }
+                .buttonStyle(.bordered)
             }
         }
     }
