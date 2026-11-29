@@ -108,6 +108,4 @@ private extension AT {
     static let sidebarWidth: CGFloat = 260
     /// Лого в сайдбаре.
     static let sidebarTitle = Font.title2.bold()
-    /// Пункт сайдбара.
-    static let sidebarItem = Font.headline
 }

@@ -31,6 +31,8 @@ enum AT {
     static let radiusGame: CGFloat = 12
     /// Радиус баннера (16dp).
     static let radiusBanner: CGFloat = 16
+    /// Пункт сайдбара / вкладки.
+    static let sidebarItem = Font.headline
 }
 
 /// Фон приложения в стиле Android TV: тёмный + два красных glow-круга
