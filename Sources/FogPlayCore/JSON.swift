@@ -98,8 +98,15 @@ extension JSON {
 
 extension JSON {
     public var stringValue: String? {
-        if case .string(let s) = self { return s }
-        return nil
+        switch self {
+        case .string(let s): return s
+        // Числа строками приходят в обе стороны: service_fee: 0 (int),
+        // price: "42" (string) — приводим к строке, а не теряем поле.
+        case .int(let i): return String(i)
+        case .double(let d): return JSON.formatDouble(d)
+        case .bool(let b): return b ? "true" : "false"
+        default: return nil
+        }
     }
 
     public var intValue: Int? {
