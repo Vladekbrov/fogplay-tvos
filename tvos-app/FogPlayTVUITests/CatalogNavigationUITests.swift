@@ -22,6 +22,13 @@ final class CatalogNavigationUITests: XCTestCase {
         XCTAssertTrue(firstCard.waitForExistence(timeout: 30),
                       "карточка каталога не появилась")
 
+        // Диагностика раскладки каталога: рамки всех элементов, включая
+        // панель вкладок. Печатается всегда — по ней проверяем, что
+        // пилюля вкладок видна и отступы не съезжают.
+        print("UITEST-CATALOG-TREE-BEGIN")
+        print(app.debugDescription)
+        print("UITEST-CATALOG-TREE-END")
+
         // 2. Фокус на первую карточку: с панели вкладок один <Вниз>
         //    уводит выделение в сетку каталога.
         if !firstCard.hasFocus {
