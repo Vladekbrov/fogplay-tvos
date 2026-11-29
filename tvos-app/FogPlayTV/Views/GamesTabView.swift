@@ -1,54 +1,47 @@
 import SwiftUI
 import FogPlayCore
 
-/// «Игры» — каталог: сетка карточек 6 в ряд и переход к выбору компьютера.
-///
-/// По навыку `tvos-design`: 5–7 карточек в ряд и воздух между ними
-/// (DISTANCE-05), отступы и безопасная зона — из `DS` (DISTANCE-06), подъём
-/// и параллакс карточки при фокусе даёт система (FOCUS-01/04), прокрутка
-/// идёт только движением фокуса (REMOTE-01) — поэтому на пустом каталоге
-/// остаётся фокусная цель, иначе экран не прокручивается вовсе.
+/// Вкладка «Игры»: сетка 6 в ряд, полный каталог со всеми страницами.
 struct GamesTabView: View {
     @EnvironmentObject private var controller: SessionController
-
-    /// Игра, для которой открыт экран выбора компьютера.
     @State private var pickerGame: FogplayGame?
 
-    /// Колонки сетки каталога: число и промежуток — токены `DS`.
-    private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: DS.gridSpacing), count: DS.catalogColumns)
-    }
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 20), count: 6)
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                if controller.games.isEmpty {
-                    emptyState
-                } else {
-                    LazyVGrid(columns: columns, spacing: DS.gridSpacing) {
-                        ForEach(controller.games, id: \.id) { game in
-                            GameCardView(game: game) { pickerGame = game }
-                        }
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 24) {
+                ForEach(controller.games, id: \.id) { game in
+                    GameCardView(game: game) {
+                        pickerGame = game
                     }
                 }
             }
-            .padding(.horizontal, DS.safeInset)
-            .navigationTitle("Игры")
+            .padding(.horizontal, 60)
+            .padding(.vertical, 24)
         }
-        .navigationDestination(item: $pickerGame) { game in
-            GameServerView(game: game)
+        .overlay {
+            if controller.games.isEmpty {
+                emptyState
+            }
+        }
+        .sheet(item: $pickerGame) { game in
+            ComputerPickerView(game: game)
                 .environmentObject(controller)
         }
     }
 
-    /// Пустой каталог: текст остаётся фокусной целью — на tvOS `ScrollView`
-    /// прокручивается только перемещением фокуса (REMOTE-01), и без
-    /// фокусных элементов экран не прокручивается.
     private var emptyState: some View {
-        Text(controller.isBusy ? "Загружаем каталог…" : "Каталог пуст")
-            .font(DS.body)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .focusable(true)
+        VStack(spacing: 16) {
+            if controller.isBusy {
+                ProgressView()
+                Text("Загружаем каталог…")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(controller.statusText.isEmpty ? "Каталог пуст" : controller.statusText)
+                    .foregroundStyle(.secondary)
+                    .focusable(true)
+            }
+        }
     }
 }

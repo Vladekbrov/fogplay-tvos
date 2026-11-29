@@ -20,13 +20,23 @@ struct FogPlayTVApp: App {
 
 /// Корневой экран: выбор экрана по фазе сессии.
 struct RootView: View {
-    // Один контроллер на приложение: его же берут UIKit-вкладки меню.
-    @StateObject private var controller = SessionController.shared
+    @StateObject private var controller: SessionController
     // Приложение уходит в фон (на tvOS — нажатие Menu/Home): система
     // отменит сетевые задачи, трансляция умрёт в любом случае. Завершаем
     // сессию сами и чисто, чтобы возврат был в меню, а не мёртвый стрим
     // с ошибкой «Operation canceled» на экране.
     @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        let factory: () -> RTCClient = {
+            #if canImport(WebRTC)
+            return WebRTCClient()
+            #else
+            return StubRTCClient()
+            #endif
+        }
+        _controller = StateObject(wrappedValue: SessionController(rtcFactory: factory))
+    }
 
     var body: some View {
         Group {
@@ -35,7 +45,6 @@ struct RootView: View {
                 LoginView()
             case .catalog:
                 MainMenuView()
-                    .environmentObject(controller)
             case .connecting, .streaming:
                 StreamView()
             }
