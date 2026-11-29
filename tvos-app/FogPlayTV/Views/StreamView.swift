@@ -88,7 +88,7 @@ struct StreamView: View {
                 .frame(width: labelColumn, alignment: .leading)
             Text(value)
                 .bold()
-                .monosposedDigit()
+                .monospacedDigit()
         }
     }
 

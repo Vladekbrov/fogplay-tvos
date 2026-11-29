@@ -110,7 +110,7 @@ struct GameServerView: View {
                         Text("\(score)")
                             .font(DS.secondary)
                             .bold()
-                            .monosposedDigit()
+                            .monospacedDigit()
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -308,7 +308,7 @@ struct GameServerView: View {
                         Text("сессия \(session.hash.prefix(10))…")
                             .font(DS.secondary)
                             .foregroundStyle(DS.textSecondary)
-                            .monosposedDigit()
+                            .monospacedDigit()
                     }
                     Spacer()
                     ActionButton("Освободить", symbol: "xmark.circle.fill", style: .destructive) {

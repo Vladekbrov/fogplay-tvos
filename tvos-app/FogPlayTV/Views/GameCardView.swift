@@ -126,7 +126,7 @@ struct GameCardView: View {
             Text(DS.priceText(game.minPrice))
                 .font(DS.cardSubtitle)
                 .foregroundStyle(DS.textSecondary)
-                .monosposedDigit()
+                .monospacedDigit()
         }
     }
 }

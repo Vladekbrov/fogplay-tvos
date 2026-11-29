@@ -47,7 +47,7 @@ struct SessionsTabView: View {
                 Text("сессия \(session.hash.prefix(12))…")
                     .font(DS.secondary)
                     .foregroundStyle(DS.textSecondary)
-                    .monosposedDigit()
+                    .monospacedDigit()
             }
 
             Spacer(minLength: DS.gridSpacing)

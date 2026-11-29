@@ -82,7 +82,7 @@ struct LogJournalView: View {
                 Text("Записей: \(entries.count) — новые сверху, обновление каждые \(Int(refreshInterval)) с")
                     .foregroundStyle(DS.textSecondary)
             }
-            .font(DS.secondary.monosposed())
+            .font(DS.secondary.monospaced())
         }
         .padding(.bottom, 24)
     }
@@ -91,18 +91,18 @@ struct LogJournalView: View {
     private func row(_ entry: LogEntry) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text(entry.time)
-                .font(DS.badge.monosposed())
+                .font(DS.badge.monospaced())
                 .foregroundStyle(DS.textSecondary)
             Text(entry.level.rawValue)
-                .font(DS.badge.monosposed())
+                .font(DS.badge.monospaced())
                 .foregroundStyle(color(for: entry.level))
                 .frame(width: 62, alignment: .leading)
             Text(entry.category)
-                .font(DS.badge.monosposed())
+                .font(DS.badge.monospaced())
                 .foregroundStyle(DS.textSecondary)
                 .frame(width: 92, alignment: .leading)
             Text(entry.message)
-                .font(DS.secondary.monosposed())
+                .font(DS.secondary.monospaced())
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

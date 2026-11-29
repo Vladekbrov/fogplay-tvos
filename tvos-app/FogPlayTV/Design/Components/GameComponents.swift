@@ -41,7 +41,7 @@ struct AutoPickCard: View {
                     Text(price)
                         .font(DS.sectionTitle)
                         .bold()
-                        .monosposedDigit()
+                        .monospacedDigit()
                 } else {
                     Text("нет в наличии")
                         .font(DS.secondary)
@@ -103,13 +103,13 @@ struct ServerRow: View {
                         Text(pingText)
                             .font(DS.sectionTitle)
                             .bold()
-                            .monosposedDigit()
+                            .monospacedDigit()
                             .foregroundStyle(pingColor)
                     }
                     Text(price)
                         .font(DS.sectionTitle)
                         .bold()
-                        .monosposedDigit()
+                        .monospacedDigit()
                 }
             }
             .padding(DS.cardPadding)
