@@ -15,22 +15,35 @@ struct ComputerPickerView: View {
 
     /// Компьютер, выбранный с высоким пингом — ждёт подтверждения.
     @State private var pendingStart: FogplayComputer?
+    /// Вкладки экрана, как `TabsView` в Android TV: все серверы / автоподбор.
+    @State private var serverTab = ServerTab.auto
+
+    enum ServerTab {
+        case all, auto
+    }
 
     var body: some View {
         // Экран пушится в стек вкладки — свою NavigationStack и кнопку
         // «Назад» не держим: назад уводит системная кнопка пульта (REMOTE-02).
-        ScrollView {
-            VStack(alignment: .leading, spacing: Design.gridSpacing) {
-                autoTiersSection
-                if !controller.activeSessions.isEmpty {
-                    activeSessionsSection
+        VStack(spacing: 0) {
+            tabsHeader
+            ScrollView {
+                VStack(alignment: .leading, spacing: Design.gridSpacing) {
+                    if serverTab == .all {
+                        filtersSection
+                        descriptionSection
+                        computersSection
+                    } else {
+                        if !controller.activeSessions.isEmpty {
+                            activeSessionsSection
+                        }
+                        autoTiersSection
+                        descriptionSection
+                    }
                 }
-                filtersSection
-                descriptionSection
-                computersSection
+                .padding(.horizontal, Design.safeInset)
+                .padding(.vertical, 32)
             }
-            .padding(.horizontal, Design.safeInset)
-            .padding(.vertical, 32)
         }
         .navigationTitle("Компьютер для «\(game.name)»")
         .toolbar {
@@ -56,6 +69,28 @@ struct ComputerPickerView: View {
                 Text("Пинг \(pendingStart?.bestPing ?? 0) мс — управление в игре может быть с задержкой. Рекомендуем серверы с пингом до 100 мс.")
             }
         .onAppear { reload() }
+    }
+
+    /// Две вкладки как в Android TV (`TabsView`: «Все серверы» / «Автоподбор»).
+    private var tabsHeader: some View {
+        HStack(spacing: 4) {
+            tabButton("Автоподбор", serverTab == .auto) { serverTab = .auto }
+            tabButton("Все серверы", serverTab == .all) { serverTab = .all }
+        }
+        .padding(.horizontal, Design.safeInset)
+        .padding(.vertical, 12)
+    }
+
+    private func tabButton(_ title: String, _ selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(AT.sidebarItem)
+            .foregroundStyle(selected ? AT.paper : AT.textSecondary)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .background(
+                selected ? AT.brand : AT.card,
+                in: Capsule()
+            )
     }
 
     private func reload() {

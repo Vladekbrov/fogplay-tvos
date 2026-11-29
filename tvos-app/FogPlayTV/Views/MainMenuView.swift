@@ -1,24 +1,23 @@
 import SwiftUI
 import FogPlayCore
 
-/// Пункты главного меню — как в Android TV-версии (боковой сайдбар).
+/// Пункты главного меню — как в Android TV-версии (`bottom_navigation.xml`:
+/// Игры / Я играл / Профиль).
 enum MainTab: String, CaseIterable {
-    case games, library, sessions, profile
+    case games, library, profile
 
     var title: String {
         switch self {
         case .games: return "Игры"
-        case .library: return "Библиотека"
-        case .sessions: return "Компьютеры"
+        case .library: return "Я играл"
         case .profile: return "Профиль"
         }
     }
 
     var icon: String {
         switch self {
-        case .games: return "gamecontroller"
-        case .library: return "books.vertical"
-        case .sessions: return "desktopcomputer"
+        case .games: return "play.circle.fill"
+        case .library: return "gamecontroller"
         case .profile: return "person.crop.circle"
         }
     }
@@ -96,8 +95,6 @@ struct MainMenuView: View {
                     GamesTabView()
                 case .library:
                     LibraryTabView()
-                case .sessions:
-                    SessionsTabView()
                 case .profile:
                     ProfileTabView()
                 }
