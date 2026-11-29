@@ -47,7 +47,7 @@ targets:
         CURRENT_PROJECT_VERSION: "21"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: 3
-        SUPPORTED_PLATFORMS: appletvos
+        SUPPORTED_PLATFORMS: "appletvos appletvsimulator"
         SUPPORTS_MACCATALYST: NO
         SWIFT_STRICT_CONCURRENCY: minimal
         CODE_SIGN_STYLE: Automatic
