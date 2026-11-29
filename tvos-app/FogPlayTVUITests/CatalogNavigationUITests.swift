@@ -38,15 +38,19 @@ final class CatalogNavigationUITests: XCTestCase {
         XCTAssertTrue(gameScreen.waitForExistence(timeout: 15),
                       "экран игры не открылся по тапу на карточку")
 
-        // 5. На экране игры есть секция авто-подбора.
-        let autoPick = app.staticTexts["Автоподбор"]
+        // 5. На экране игры отрисован контент: секция быстрого выбора
+        //    (заголовок + три плитки авто-подбора).
+        let autoPick = app.staticTexts["Быстрый выбор"]
         if !autoPick.waitForExistence(timeout: 10) {
-            // Диагностика: что реально есть на экране игры.
             print("UITEST-TREE-BEGIN")
             print(app.debugDescription)
             print("UITEST-TREE-END")
         }
         XCTAssertTrue(autoPick.exists,
-                      "на экране игры нет секции <Автоподбор>")
+                      "на экране игры нет секции <Быстрый выбор>")
+
+        // 6. Плитки авто-подбора на месте (лучшая цена / выбор геймеров / мощный).
+        XCTAssertTrue(app.staticTexts["Лучшая цена"].waitForExistence(timeout: 5),
+                      "на экране игры нет плитки <Лучшая цена>")
     }
 }
