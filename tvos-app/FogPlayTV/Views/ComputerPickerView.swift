@@ -152,7 +152,7 @@ struct ComputerPickerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: Design.cardMinHeight)
         .padding(24)
-        .glassPanel(cornerRadius: Design.radiusCard)
+        .background(AT.card, in: RoundedRectangle(cornerRadius: AT.radiusCard, style: .continuous))
     }
 
     // MARK: - Занятые компьютеры
@@ -184,7 +184,7 @@ struct ComputerPickerView: View {
                     .buttonStyle(.bordered)
                 }
                 .padding(18)
-                .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: Design.radiusCard, style: .continuous))
+                .background(AT.card, in: RoundedRectangle(cornerRadius: AT.radiusCard, style: .continuous))
             }
         }
     }
@@ -305,7 +305,7 @@ struct ComputerPickerView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: Design.radiusCard, style: .continuous))
+        .background(AT.card, in: RoundedRectangle(cornerRadius: AT.radiusCard, style: .continuous))
     }
 
     /// Пинг: цвет + своя иконка + текст (FOCUS-01/ACCESS-01 — состояние

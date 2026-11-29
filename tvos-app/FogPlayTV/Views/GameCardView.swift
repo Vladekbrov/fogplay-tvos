@@ -1,44 +1,47 @@
 import SwiftUI
 import FogPlayCore
 
-/// Карточка игры как на сайте: обложка со значками поверх (только если игра
-/// реально поддерживает сейвы/геймпад), ниже — название и цена.
-/// Нажатие открывает экран выбора компьютера.
+/// Карточка игры — как в Android TV-версии (`card_game.xml`): обложка со
+/// значком облачного сохранения в углу, ниже цена, под ней название.
 struct GameCardView: View {
     let game: FogplayGame
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 cover
-                Text(game.name)
-                    .font(Design.cardTitle)
-                    .fontWeight(.semibold)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
                 Text(priceLabel)
-                    .font(Design.cardSubtitle)
-                    .foregroundStyle(.secondary)
+                    .font(AT.cardPrice)
+                    .foregroundStyle(AT.paper)
+                Text(game.name)
+                    .font(AT.cardName)
+                    .foregroundStyle(AT.paper)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
             }
-            .padding(8)
         }
         .buttonStyle(.card)
     }
 
     private var priceLabel: String {
-        guard let price = game.minPrice else { return "цена на сайте" }
+        guard let price = game.minPrice else { return "" }
         let text = price == price.rounded() ? String(Int(price)) : String(format: "%.0f", price)
         return "от \(text) ₽/час"
     }
 
     private var cover: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .topLeading) {
             image
-            badges
+            if game.savesOnline == "1" {
+                Image(systemName: "icloud.fill")
+                    .font(AT.badge)
+                    .foregroundStyle(AT.paper)
+                    .padding(8)
+            }
         }
         .aspectRatio(16.0 / 9.0, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: Design.radiusCard, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AT.radiusGame, style: .continuous))
     }
 
     @ViewBuilder
@@ -59,30 +62,19 @@ struct GameCardView: View {
 
     private var placeholder: some View {
         ZStack {
-            Rectangle().fill(Color.gray.opacity(0.25))
+            Rectangle().fill(AT.card)
             Image(systemName: "photo")
-                .font(Design.cardSubtitle)
-                .foregroundStyle(.secondary)
+                .font(.title3)
+                .foregroundStyle(AT.textSecondary)
         }
     }
+}
 
-    private var badges: some View {
-        VStack(spacing: 5) {
-            if game.savesOnline == "1" {
-                badge(icon: "icloud.fill", tint: .green)
-            }
-            if game.gamepad == "1" {
-                badge(icon: "gamecontroller.fill", tint: .white)
-            }
-        }
-        .padding(6)
-    }
-
-    private func badge(icon: String, tint: Color) -> some View {
-        Image(systemName: icon)
-            .font(Design.badge)
-            .foregroundStyle(tint)
-            .padding(7)
-            .glassBadge()
-    }
+private extension AT {
+    /// Цена на карточке (14sp в APK).
+    static let cardPrice = Font.headline
+    /// Название (12sp, 2 строки в APK).
+    static let cardName = Font.callout
+    /// Значок сохранения.
+    static let badge = Font.caption
 }

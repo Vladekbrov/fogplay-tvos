@@ -35,6 +35,7 @@ struct RootView: View {
                 LoginView()
             case .catalog:
                 MainMenuView()
+                    .environmentObject(controller)
             case .connecting, .streaming:
                 StreamView()
             }
