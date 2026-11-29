@@ -897,14 +897,6 @@ public func testLogServer() {
         client.attachVideoView(view)
     }
 
-    public func sendText(_ text: String) {
-        onMain { [weak self] in
-            guard let self = self else { return }
-            for character in text {
-                self.session?.send(.unicodeInput(String(character)))
-            }
-        }
-    }
 
     public func sendCharacter(_ character: Character) {
         onMain { [weak self] in
