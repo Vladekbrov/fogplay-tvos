@@ -43,8 +43,8 @@ targets:
 
         # Без этих ключей в сгенерированном Info.plist не появляются
         # CFBundleShortVersionString/CFBundleVersion — их ждут установщики.
-        MARKETING_VERSION: "5.4"
-        CURRENT_PROJECT_VERSION: "24"
+        MARKETING_VERSION: "6.0"
+        CURRENT_PROJECT_VERSION: "25"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: 3
         SUPPORTED_PLATFORMS: "appletvos appletvsimulator"
