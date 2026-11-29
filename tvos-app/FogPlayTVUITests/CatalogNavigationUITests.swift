@@ -31,7 +31,7 @@ final class CatalogNavigationUITests: XCTestCase {
                       "фокус не встал на первую карточку каталога")
 
         // 3. Select на пульте = тап по выделенной карточке.
-        XCUIRemote.shared.tap()
+        XCUIRemote.shared.press(.select, forDuration: 0.1)
 
         // 4. Экран игры открылся: заголовок навигации = имя игры.
         let gameScreen = app.navigationBars["Stub Game One"]
