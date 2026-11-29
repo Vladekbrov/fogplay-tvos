@@ -40,8 +40,14 @@ final class MainTabBarController: UITabBarController {
     }
 
     private func makeTab<V: View>(_ root: V, title: String, image: String, tag: Int) -> UIViewController {
+        // ВАЖНО: `.frame(maxWidth: .infinity, maxHeight: .infinity)` — без него
+        // UIHostingController берёт собственный (контентный) размер SwiftUI, и
+        // вкладка рисуется квадратным блоком по центру экрана вместо того,
+        // чтобы растянуться на 1920x1080.
         let hosting = UIHostingController(
-            rootView: root.environmentObject(SessionController.shared)
+            rootView: root
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .environmentObject(SessionController.shared)
         )
         hosting.tabBarItem = UITabBarItem(
             title: title,

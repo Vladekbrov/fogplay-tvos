@@ -10,7 +10,6 @@ import FogPlayCore
 /// быстрого выбора; списки, описания и бейджи — материалы, не стекло).
 struct ComputerPickerView: View {
     @EnvironmentObject private var controller: SessionController
-    @Environment(\.dismiss) private var dismiss
 
     let game: FogplayGame
 
@@ -18,32 +17,30 @@ struct ComputerPickerView: View {
     @State private var pendingStart: FogplayComputer?
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Design.gridSpacing) {
-                    autoTiersSection
-                    if !controller.activeSessions.isEmpty {
-                        activeSessionsSection
-                    }
-                    filtersSection
-                    descriptionSection
-                    computersSection
+        // Экран пушится в стек вкладки — свою NavigationStack и кнопку
+        // «Назад» не держим: назад уводит системная кнопка пульта (REMOTE-02).
+        ScrollView {
+            VStack(alignment: .leading, spacing: Design.gridSpacing) {
+                autoTiersSection
+                if !controller.activeSessions.isEmpty {
+                    activeSessionsSection
                 }
-                .padding(.horizontal, Design.safeInset)
-                .padding(.vertical, 32)
+                filtersSection
+                descriptionSection
+                computersSection
             }
-            .navigationTitle("Компьютер для «\(game.name)»")
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarLeading) {
-                    Button("Назад") { dismiss() }
+            .padding(.horizontal, Design.safeInset)
+            .padding(.vertical, 32)
+        }
+        .navigationTitle("Компьютер для «\(game.name)»")
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if controller.isBusy {
+                    ProgressView()
                 }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if controller.isBusy {
-                        ProgressView()
-                    }
-                    Button("Обновить") { reload() }
-                }
+                Button("Обновить") { reload() }
             }
+        }
             .alert("Пинг выше 100 мс", isPresented: Binding(
                 get: { pendingStart != nil },
                 set: { if !$0 { pendingStart = nil } }
@@ -58,7 +55,6 @@ struct ComputerPickerView: View {
             } message: {
                 Text("Пинг \(pendingStart?.bestPing ?? 0) мс — управление в игре может быть с задержкой. Рекомендуем серверы с пингом до 100 мс.")
             }
-        }
         .onAppear { reload() }
     }
 
@@ -74,7 +70,6 @@ struct ComputerPickerView: View {
             computer: computer,
             steamAccount: controller.steamFilter == .yes
         )
-        dismiss()
     }
 
     /// Пинг выше 100 мс — сначала предупреждение, как на сайте.
@@ -145,7 +140,6 @@ struct ComputerPickerView: View {
                 Button("Начать игру") {
                     controller.startStream(game, auto: candidate,
                                            steamAccount: controller.steamFilter == .yes)
-                    dismiss()
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)

@@ -12,34 +12,37 @@ struct LibraryTabView: View {
     )
 
     var body: some View {
-        ScrollView {
-            LazyVGrid(columns: columns, spacing: Design.gridSpacing) {
-                ForEach(controller.libraryGames, id: \.id) { game in
-                    GameCardView(game: game) {
-                        pickerGame = game
+        // Пуш-навигация, а не модальное окно (REMOTE-02).
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: Design.gridSpacing) {
+                    ForEach(controller.libraryGames, id: \.id) { game in
+                        GameCardView(game: game) {
+                            pickerGame = game
+                        }
+                    }
+                }
+                .padding(.horizontal, Design.safeInset)
+                .padding(.vertical, 24)
+            }
+            .overlay {
+                if controller.libraryGames.isEmpty {
+                    VStack(spacing: 16) {
+                        if controller.isBusy {
+                            ProgressView()
+                        }
+                        Text(controller.libraryStatusText.isEmpty
+                             ? "Библиотека пуста" : controller.libraryStatusText)
+                            .font(Design.body)
+                            .foregroundStyle(.secondary)
+                            .focusable(true)
                     }
                 }
             }
-            .padding(.horizontal, Design.safeInset)
-            .padding(.vertical, 24)
-        }
-        .overlay {
-            if controller.libraryGames.isEmpty {
-                VStack(spacing: 16) {
-                    if controller.isBusy {
-                        ProgressView()
-                    }
-                    Text(controller.libraryStatusText.isEmpty
-                         ? "Библиотека пуста" : controller.libraryStatusText)
-                        .font(Design.body)
-                        .foregroundStyle(.secondary)
-                        .focusable(true)
-                }
+            .navigationDestination(item: $pickerGame) { game in
+                ComputerPickerView(game: game)
+                    .environmentObject(controller)
             }
-        }
-        .sheet(item: $pickerGame) { game in
-            ComputerPickerView(game: game)
-                .environmentObject(controller)
         }
         .onAppear { controller.loadLibrary() }
     }

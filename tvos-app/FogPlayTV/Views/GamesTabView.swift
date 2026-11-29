@@ -12,25 +12,29 @@ struct GamesTabView: View {
     )
 
     var body: some View {
-        ScrollView {
-            LazyVGrid(columns: columns, spacing: Design.gridSpacing) {
-                ForEach(controller.games, id: \.id) { game in
-                    GameCardView(game: game) {
-                        pickerGame = game
+        // Пуш-навигация, а не модальное окно: экран игры — такой же экран
+        // стека, назад уходит кнопкой «Назад» на пульте (REMOTE-02).
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: Design.gridSpacing) {
+                    ForEach(controller.games, id: \.id) { game in
+                        GameCardView(game: game) {
+                            pickerGame = game
+                        }
                     }
                 }
+                .padding(.horizontal, Design.safeInset)
+                .padding(.vertical, 24)
             }
-            .padding(.horizontal, Design.safeInset)
-            .padding(.vertical, 24)
-        }
-        .overlay {
-            if controller.games.isEmpty {
-                emptyState
+            .overlay {
+                if controller.games.isEmpty {
+                    emptyState
+                }
             }
-        }
-        .sheet(item: $pickerGame) { game in
-            ComputerPickerView(game: game)
-                .environmentObject(controller)
+            .navigationDestination(item: $pickerGame) { game in
+                ComputerPickerView(game: game)
+                    .environmentObject(controller)
+            }
         }
     }
 
