@@ -2,47 +2,49 @@ import SwiftUI
 import Foundation
 import FogPlayCore
 
-/// Карточка игры каталога: обложка 16:9, метки (облачные сейвы и геймпад),
-/// название и цена. Одна и та же карточка — в «Играх» и в «Библиотеке».
+/// Карточка игры для каталога: обложка 16:9, значки (облачные сейвы и
+/// геймпад — только если игра правда поддерживает), название и цена.
 ///
-/// По навыку `tvos-design`: подъём, тень и параллакс при фокусе даёт
-/// система через `.buttonStyle(.card)` (FOCUS-01/04), поэтому ручных
-/// масштабов (`focusScale`) и ручного стекла здесь нет вовсе — на tvOS
-/// кнопки получают стекло от системы в момент фокуса (навык
-/// `liquid-glass`). Метки — это содержимое карточки поверх картинки, им
-/// положен материал `.ultraThinMaterial`, а не Liquid Glass.
+/// По `tvos-design`: подъём и параллакс на фокусе даёт система через
+/// `.buttonStyle(.card)` (FOCUS-01/04) — свои `focusScale` и стекло
+/// поверх не добавляем. Значки — контент поверх картинки, поэтому
+/// `.ultraThinMaterial`, а не Liquid Glass.
 struct GameCardView: View {
     let game: FogplayGame
     let action: () -> Void
 
-    /// Сторона кружка метки на обложке.
+    /// Размер кружка-значка.
     private let badgeSize: CGFloat = 44
+    /// Высота блока названия: две строки, чтобы длинные имена не
+    /// обрезались, но ряды сетки оставались ровными.
+    private let nameHeight: CGFloat = 64
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 cover
                 Text(game.name)
                     .font(DS.cardTitle)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(height: nameHeight, alignment: .topLeading)
                 Text(priceText)
                     .font(DS.cardSubtitle)
                     .foregroundStyle(.secondary)
             }
+            .padding(8)
         }
         .buttonStyle(.card)
-        // ACCESS-01/02: подпись кнопки — название игры, подсказка
-        // объясняет, что будет по нажатию.
+        // ACCESS-01/02: метка — название игры, подсказка — что делает нажатие.
         .accessibilityLabel(game.name)
-        .accessibilityHint("Выбрать компьютер и начать сессию")
+        .accessibilityHint("Открывает экран выбора сервера")
     }
 
     // MARK: - Обложка
 
-    /// Обложка 16:9 (DISTANCE-04). Пока картинка грузится или её нет —
-    /// ровное поле `DS.cardBackground`, чтобы карточки сетки не «прыгали»
-    /// и цель фокуса оставалась постоянной (FOCUS-05). Скругление — токен
-    /// `DS.radiusCard`, обрезка по краям самой обложки.
+    /// Обложка 16:9 (DISTANCE-04). Пока картинка не загружена —
+    /// `DS.cardBackground`, чтобы карточки не «прыгали» и фокусная цель
+    /// не меняла размер (FOCUS-05). Скругление — `DS.radiusCard`.
     private var cover: some View {
         ZStack(alignment: .topTrailing) {
             coverImage
@@ -69,19 +71,18 @@ struct GameCardView: View {
         }
     }
 
-    /// Первая обложка игры. Сервер отдаёт и абсолютные ссылки, и пути вида
-    /// `/media/...` — последние дотягиваем до хоста контента.
+    /// Адрес обложки. Если сервер отдал относительный путь `/media/...` —
+    /// достраиваем его к базовому адресу API.
     private var coverURL: URL? {
         guard let raw = game.images.first(where: { !$0.isEmpty }) else { return nil }
         if let url = URL(string: raw), url.scheme != nil { return url }
         return URL(string: raw, relativeTo: FogPlayHost.fogplay.baseURL)
     }
 
-    // MARK: - Метки на обложке
+    // MARK: - Значки на обложке
 
-    /// Облачные сейвы (`saves_online == "1"`) и поддержка геймпада
-    /// (`gamepad == "1"`): показываем только то, что сервер реально
-    /// прислал, иначе метки врут о функциях игры.
+    /// Значок облачных сейвов (`saves_online == "1"`) и значок геймпада
+    /// (`gamepad == "1"`): рисуем только то, что игра правда умеет.
     @ViewBuilder
     private var badges: some View {
         if showsSaves || showsGamepad {
@@ -101,10 +102,8 @@ struct GameCardView: View {
 
     private var showsGamepad: Bool { game.gamepad == "1" }
 
-    /// Кружок с пиктограммой поверх обложки. Это содержимое карточки над
-    /// картинкой, поэтому материал `.ultraThinMaterial`, а не Liquid Glass
-    /// (навык `liquid-glass`: стекло — только для функциональных элементов
-    /// управления, контенту положены обычные материалы).
+    /// Кружок-значок на обложке. Это контент поверх картинки — материал,
+    /// а не Liquid Glass (стекло только для функциональных элементов).
     private func badge(symbol: String, title: String) -> some View {
         Image(systemName: symbol)
             .font(DS.badge)
@@ -116,15 +115,15 @@ struct GameCardView: View {
 
     // MARK: - Цена
 
-    /// Цена на карточке: «от N ₽/час» по `min_price` каталога. Если сервер
-    /// не прислал цену — честно пишем, что она по тарифу.
+    /// Цена на карточке: «от N ₽/час» по `min_price` игры. Если цены
+    /// нет — понятная надпись, а не пустое место.
     private var priceText: String {
-        guard let price = game.minPrice else { return "цена по тарифу" }
+        guard let price = game.minPrice else { return "Цена по тарифу" }
         let amount = Self.priceFormatter.string(from: NSNumber(value: price)) ?? "\(Int(price))"
         return "от \(amount) ₽/час"
     }
 
-    /// Рубли без копеек: «120», а не «120.00».
+    /// Формат цены: «120», а не «120.00».
     private static let priceFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal

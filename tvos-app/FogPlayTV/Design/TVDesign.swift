@@ -57,6 +57,10 @@ enum DS {
 
     /// Фон приложения (tvOS — тёмная тема).
     static let background = Color.black
+    /// Акцент МТС — из Android TV-версии клиента (`brand` #ff0032).
+    static let brand = Color(red: 1.0, green: 0.0, blue: 0x32 / 255)
+    /// Полупрозрачный акцент для glow-кругов фона (#45ff0032 в APK).
+    static let brandGlow = Color(red: 1, green: 0, blue: 0x32 / 255).opacity(0.27)
     /// Вторичный фон (карточки).
     static let cardBackground = Color(white: 0.14)
     /// Акцент (iOS system blue).

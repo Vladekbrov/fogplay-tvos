@@ -1,8 +1,7 @@
 import SwiftUI
 import FogPlayCore
 
-/// Пункты главного меню — как в Android TV-версии (боковой сайдбар):
-/// Игры / Я играл / Компьютеры / Профиль.
+/// Пункты главного меню: Игры / Я играл / Компьютеры / Профиль.
 enum MainTab: String, CaseIterable {
     case games, library, sessions, profile
 
@@ -27,61 +26,58 @@ enum MainTab: String, CaseIterable {
 
 /// Главное меню приложения.
 ///
-/// Каркас — **чистый SwiftUI**, без `UITabBarController` и
-/// `UIViewControllerRepresentable`. Причина: на tvOS `UIViewControllerRepresentable`
-/// берёт размер из `preferredContentSize` контроллера, а не из доступного
-/// места, поэтому весь UIKit-каркас рисовался прямоугольником по центру
-/// экрана с системным размытым фоном по краям («меню в рамке»), и та же
-/// hosted-дерево ломала навигацию по карточкам. SwiftUI-верстка внутри
-/// `WindowGroup` всегда занимает окно целиком, и `.navigationDestination`
-/// в ней работает штатно.
+/// Каркас — чистый SwiftUI (без `UITabBarController`): на tvOS
+/// `UIViewControllerRepresentable` берёт размер из `preferredContentSize`
+/// контроллера, поэтому UIKit-каркас рисовался прямоугольником по центру
+/// экрана («меню в рамке»). SwiftUI-верстка внутри `WindowGroup` всегда
+/// занимает окно целиком.
 ///
-/// Внешний вид сохранён как в v4.2: панель пунктов сверху, подпись у каждого
-/// пункта, системный материал, токены дизайн-системы `DS`.
+/// Панель пунктов — одна закруглённая «пилюля» на системном материале,
+/// как в ранних сборках: у каждого пункта иконка и подпись, выбранный
+/// подсвечен акцентом МТС. Выбранный пункт запоминается между запусками.
 struct MainMenuView: View {
     @EnvironmentObject private var controller: SessionController
     @State private var tab: MainTab = .games
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Панель во всю ширину экрана (как системная панель вкладок tvOS),
-            // поэтому боковых отступов у неё нет — только небольшой зазор снизу.
-            TopTabBar(selection: $tab)
-                .padding(.bottom, 8)
+        ZStack {
+            AppBackground()
 
-            Group {
-                switch tab {
-                case .games:
-                    GamesTabView()
-                case .library:
-                    LibraryTabView()
-                case .sessions:
-                    SessionsTabView()
-                case .profile:
-                    ProfileTabView()
+            VStack(spacing: 0) {
+                TopTabBar(selection: $tab)
+                    .padding(.horizontal, 60)
+                    .padding(.top, 24)
+                    .padding(.bottom, 12)
+
+                Group {
+                    switch tab {
+                    case .games:
+                        GamesTabView()
+                    case .library:
+                        LibraryTabView()
+                    case .sessions:
+                        SessionsTabView()
+                    case .profile:
+                        ProfileTabView()
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(DS.background)
         .onAppear {
             controller.refreshActiveSessions()
-            // TAB-06: выбранный пункт запоминается между запусками.
             let saved = UserDefaults.standard.string(forKey: "mainTab") ?? ""
             if let restored = MainTab(rawValue: saved) { tab = restored }
         }
     }
 }
 
-/// Панель пунктов главного меню — **во всю ширину экрана**, как системная
-/// панель вкладок tvOS: материал на всю ширину, пункты распределены по
-/// ширине, у каждого иконка и подпись, выбранный подсвечен.
+/// Панель пунктов главного меню — одна закруглённая пилюля.
 struct TopTabBar: View {
     @Binding var selection: MainTab
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 4) {
             ForEach(MainTab.allCases, id: \.self) { tab in
                 Button {
                     selection = tab
@@ -95,9 +91,9 @@ struct TopTabBar: View {
                     }
                     .foregroundStyle(selection == tab ? .white : .secondary)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 20)
+                    .padding(.vertical, 16)
                     .background(
-                        selection == tab ? Color.white.opacity(0.16) : Color.clear,
+                        selection == tab ? DS.brand.opacity(0.9) : Color.clear,
                         in: Capsule()
                     )
                     .accessibilityLabel(tab.title)
@@ -105,12 +101,7 @@ struct TopTabBar: View {
                 .buttonStyle(.card)
             }
         }
-        .padding(.horizontal, 24)
-        .background(.ultraThickMaterial)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(.white.opacity(0.08))
-                .frame(height: 1)
-        }
+        .padding(6)
+        .background(.ultraThickMaterial, in: Capsule())
     }
 }
