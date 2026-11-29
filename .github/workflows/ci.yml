@@ -81,18 +81,6 @@ jobs:
           echo "archs: $(lipo -archs "$BIN")"
           lipo -archs "$BIN" | grep -q arm64
 
-      # Настоящий API XCUIRemote из SDK (на tvOS нет tap() у элементов,
-      # выделение двигается кнопками пульта).
-      - name: Show the XCUIRemote API from the SDK
-        run: |
-          SDK=$(xcodebuild -version -sdk appletvsimulator Path)
-          IFACE=$(find "$SDK/System/Library/Frameworks/XCTest.framework" -name '*.swiftinterface' 2>/dev/null | head -1)
-          echo "interface: $IFACE"
-          if [ -n "$IFACE" ]; then
-            grep -n -A 25 "XCUIRemote : NSObject" "$IFACE" | head -40
-            grep -n -A 12 "XCUIRemoteButton" "$IFACE" | head -40
-          fi
-
       # Проверяем в симуляторе то, что нельзя проверить юнит-тестами ядра:
       # тап по карточке открывает экран игры (баг, виденный пользователем
       # на устройстве). Job остаётся continue-on-error - падение теста
@@ -103,7 +91,7 @@ jobs:
           set -e
           xcodebuild test \
             -project FogPlayTV.xcodeproj \
-            -scheme FogPlayTVUITests \
+            -scheme FogPlayTVTests \
             -destination 'platform=tvOS Simulator,name=Apple TV' \
             -configuration Debug \
             -derivedDataPath "$RUNNER_TEMP/dd" \
