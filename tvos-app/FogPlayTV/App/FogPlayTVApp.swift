@@ -36,8 +36,15 @@ struct RootView: View {
             case .catalog:
                 MainMenuView()
                     .environmentObject(controller)
-            case .connecting, .streaming:
+            case .connecting:
+                // Фаза подключения получила свой экран: раньше между выбором
+                // сервера и видео пользователь видел старый каталог или чёрный
+                // экран без объяснения.
+                ConnectingOverlay()
+                    .environmentObject(controller)
+            case .streaming:
                 StreamView()
+                    .environmentObject(controller)
             }
         }
         .environmentObject(controller)

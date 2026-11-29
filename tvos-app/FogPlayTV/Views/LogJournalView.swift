@@ -11,6 +11,9 @@ import FogPlayCore
 /// Журнал — кольцо на 3000 записей, но на экран их выводить нельзя: 3000
 /// `.focusable()` строк вешают фокус-движок tvOS и роняют приложение.
 /// Поэтому показываем только хвост, а полный текст уходит в выгрузку.
+///
+/// Типографика — токены `DS` (единая система), моноширинные цифры у числовых
+/// колонок, чтобы строки не дёргались.
 struct LogJournalView: View {
     @EnvironmentObject private var controller: SessionController
     @Environment(\.dismiss) private var dismiss
@@ -23,9 +26,6 @@ struct LogJournalView: View {
     /// Интервал обновления журнала на экране.
     private let refreshInterval: TimeInterval = 2
 
-    /// Таймер живёт ровно пока показан экран: в отличие от
-    /// `Timer.publish(...).autoconnect()` его можно погасить на `.onDisappear`.
-    /// Таймер обновления: SwiftUI сам отменит подписку, когда экран закроется.
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     private var visible: [LogEntry] {
@@ -41,7 +41,7 @@ struct LogJournalView: View {
                         row(entry)
                     }
                 }
-                .padding(.horizontal, 60)
+                .padding(.horizontal, DS.safeInset)
                 .padding(.vertical, 40)
             }
             .navigationTitle("Журнал")
@@ -64,25 +64,25 @@ struct LogJournalView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.sectionSpacing / 2) {
             Group {
                 Text("FogPlayTV v\(controller.appVersion) (сборка \(controller.appBuild))")
                 if let url = controller.logURL {
                     Text("Адрес журнала: \(url)")
                 } else {
                     Text("Адрес журнала недоступен — сервер не поднялся")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(DS.destructive)
                 }
                 Text("Самопроверка: \(controller.logServerStatus)")
-                    .foregroundStyle(controller.logServerStatus.hasPrefix("✓") ? .green : .secondary)
+                    .foregroundStyle(controller.logServerStatus.hasPrefix("✓") ? DS.positive : DS.textSecondary)
                 if !controller.journalUploadStatus.isEmpty {
                     Text("Выгрузка: \(controller.journalUploadStatus)")
-                        .foregroundStyle(controller.journalUploadStatus.hasPrefix("ссылка") ? .green : .secondary)
+                        .foregroundStyle(controller.journalUploadStatus.hasPrefix("ссылка") ? DS.positive : DS.textSecondary)
                 }
                 Text("Записей: \(entries.count) — новые сверху, обновление каждые \(Int(refreshInterval)) с")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.textSecondary)
             }
-            .font(.callout.monospaced())
+            .font(DS.secondary.monosposed())
         }
         .padding(.bottom, 24)
     }
@@ -91,28 +91,28 @@ struct LogJournalView: View {
     private func row(_ entry: LogEntry) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text(entry.time)
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
+                .font(DS.badge.monosposed())
+                .foregroundStyle(DS.textSecondary)
             Text(entry.level.rawValue)
-                .font(.caption.monospaced().weight(.semibold))
+                .font(DS.badge.monosposed())
                 .foregroundStyle(color(for: entry.level))
                 .frame(width: 62, alignment: .leading)
             Text(entry.category)
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
+                .font(DS.badge.monosposed())
+                .foregroundStyle(DS.textSecondary)
                 .frame(width: 92, alignment: .leading)
             Text(entry.message)
-                .font(.callout.monospaced())
+                .font(DS.secondary.monosposed())
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func color(for level: LogLevel) -> Color {
         switch level {
-        case .error: return .red
-        case .warning: return .orange
-        case .info: return .blue
-        case .debug: return .gray
+        case .error: return DS.destructive
+        case .warning: return DS.warning
+        case .info: return DS.accent
+        case .debug: return DS.textSecondary
         }
     }
 

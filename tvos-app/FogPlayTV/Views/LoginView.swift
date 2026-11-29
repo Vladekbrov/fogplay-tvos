@@ -1,7 +1,10 @@
 import SwiftUI
 
-/// Экран авторизации: телефон → SMS-код (`POST /api/login/mts-phone/`,
-/// `POST /api/login/mts-otp/`).
+/// Экран авторизации: телефон → SMS-код.
+///
+/// Оформление приведено к дизайн-системе: фон — общий `AppBackground` (как у
+/// всех экранов), типографика — только токены `DS`, действия — `ActionButton`,
+/// ошибка — единый `ScreenStateView`. Стартовый фокус на поле ввода (FOCUS-06).
 struct LoginView: View {
     @EnvironmentObject private var controller: SessionController
 
@@ -24,39 +27,31 @@ struct LoginView: View {
     }
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color.black, Color.indigo.opacity(0.55), Color.black],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
+        VStack(spacing: DS.gridSpacing) {
+            VStack(spacing: DS.sectionSpacing) {
+                Text("FogPlay")
+                    .font(DS.display)
+                    .bold()
+                    .focusable(true)
+                Text(subtitle)
+                    .font(DS.body)
+                    .foregroundStyle(DS.textSecondary)
+                    .focusable(true)
+            }
 
-            VStack(spacing: 40) {
-                VStack(spacing: 10) {
-                    Text("FogPlay")
-                        .font(.system(size: 76, weight: .bold, design: .rounded))
-                    Text(subtitle)
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
+            content
 
-                content
-
-                if let error = controller.errorText {
-                    Text(error)
-                        .font(.callout)
-                        .foregroundStyle(.red)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 720)
+            if let error = controller.errorText, !error.isEmpty {
+                ScreenStateView(.error(error)) {
+                    isOTPStage ? controller.submitOTP(code) : controller.submitPhone(phone)
                 }
             }
-            .padding(80)
         }
-        .onAppear {
-            field = isOTPStage ? .code : .phone
-        }
-        .onChange(of: controller.phase) { newValue in
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(DS.safeInset)
+        .background { AppBackground() }
+        .onAppear { field = isOTPStage ? .code : .phone }
+        .onChange(of: controller.phase) { _ in
             field = isOTPStage ? .code : .phone
         }
     }
@@ -64,24 +59,27 @@ struct LoginView: View {
     @ViewBuilder
     private var content: some View {
         if isOTPStage {
-            VStack(spacing: 28) {
+            VStack(spacing: DS.gridSpacing) {
                 SecureField("Код из SMS", text: $code)
                     .focused($field, equals: .code)
                     .frame(width: 640, height: 64)
                     .submitLabel(.continue)
                     .onSubmit { controller.submitOTP(code) }
 
-                HStack(spacing: 24) {
-                    Button("Подтвердить") { controller.submitOTP(code) }
-                        .disabled(controller.isBusy)
-                    Button("Другой номер") { controller.backToPhone() }
-                        .disabled(controller.isBusy)
+                HStack(spacing: DS.gridSpacing) {
+                    ActionButton("Подтвердить", symbol: "checkmark.circle", style: .prominent) {
+                        controller.submitOTP(code)
+                    }
+                    .disabled(controller.isBusy)
+
+                    ActionButton("Другой номер", symbol: "arrow.left", style: .plain) {
+                        controller.backToPhone()
+                    }
+                    .disabled(controller.isBusy)
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
             }
         } else {
-            VStack(spacing: 28) {
+            VStack(spacing: DS.gridSpacing) {
                 TextField("Номер телефона", text: $phone)
                     .focused($field, equals: .phone)
                     .textContentType(.telephoneNumber)
@@ -89,14 +87,15 @@ struct LoginView: View {
                     .submitLabel(.continue)
                     .onSubmit { controller.submitPhone(phone) }
 
-                Button("Получить код") { controller.submitPhone(phone) }
-                    .disabled(controller.isBusy)
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
+                ActionButton("Получить код", symbol: "message.circle", style: .prominent) {
+                    controller.submitPhone(phone)
+                }
+                .disabled(controller.isBusy)
 
                 Text("Порт для tvOS. Протокол и ограничения — в README.")
                     .font(DS.secondary)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.textSecondary)
+                    .focusable(true)
             }
         }
     }

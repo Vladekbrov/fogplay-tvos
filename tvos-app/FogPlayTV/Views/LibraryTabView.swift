@@ -5,8 +5,8 @@ import FogPlayCore
 /// но данные берём из `libraryGames` (`GET /api/content/library/`).
 ///
 /// Список загружается при появлении вкладки, а статус показываем из
-/// отдельного канала `libraryStatusText` — общий `statusText` занят
-/// фазами сессии и стрима и text of stream leaked бы в эту вкладку.
+/// отдельного канала `libraryStatusText` — общий `statusText` занят фазами
+/// сессии и стрима, и его текст утёк бы в эту вкладку.
 struct LibraryTabView: View {
     @EnvironmentObject private var controller: SessionController
 
@@ -21,7 +21,9 @@ struct LibraryTabView: View {
         NavigationStack {
             ScrollView {
                 if controller.libraryGames.isEmpty {
-                    emptyState
+                    ScreenStateView(state) {
+                        controller.loadLibrary()
+                    }
                 } else {
                     LazyVGrid(columns: columns, spacing: DS.gridSpacing) {
                         ForEach(controller.libraryGames, id: \.id) { game in
@@ -43,15 +45,12 @@ struct LibraryTabView: View {
         }
     }
 
-    /// Состояние пустой библиотеки: свой статус, если он есть
-    /// («Игр: N», «Библиотека пуста», «Не удалось загрузить библиотеку»),
-    /// иначе — понятная заглушка. Фокусируемая, чтобы ScrollView
-    /// прокручивался (REMOTE-01).
-    private var emptyState: some View {
-        Text(controller.libraryStatusText.isEmpty ? "Библиотека пуста" : controller.libraryStatusText)
-            .font(DS.body)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .focusable(true)
+    private var state: ScreenStateView.Kind {
+        if controller.isBusy { return .loading }
+        let status = controller.libraryStatusText
+        if !status.isEmpty {
+            return status.hasPrefix("Не удалось") ? .error(status) : .empty(status)
+        }
+        return .empty("Библиотека пуста")
     }
 }

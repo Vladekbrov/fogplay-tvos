@@ -70,3 +70,38 @@ struct GlassGroup<Content: View>: View {
         }
     }
 }
+
+/// Системное Liquid Glass с корректным фолбэком.
+///
+/// По официальному документу Apple «Adopting Liquid Glass» кастомное стекло
+/// применяется только к самым важным функциональным элементам, системные
+/// компоненты принимают материал сами. Здесь — единая точка для тех немногих
+/// мест, где собственный стеклянный элемент оправдан (карточки быстрого
+/// выбора).
+///
+/// - `#available(tvOS 26, *)`: настоящее Liquid Glass.
+/// - Иначе: ультратолстый материал (контент-слой, стекло не имитируем).
+/// - При «уменьшении прозрачности» (ACCESS-06): сплошная подложка — системные
+///   компоненты адаптируются сами, кастомные обязаны.
+/// - Модификатор идёт ПОСЛЕ layout-модификаторов (порядок критичен).
+struct GlassOrMaterial: ViewModifier {
+    let cornerRadius: CGFloat
+    /// Интерактивное стекло реагирует на фокус (рекомендация Apple).
+    var interactive: Bool = true
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if #available(tvOS 26, *) {
+            if reduceTransparency {
+                content.background(DS.surfaceRaised, in: shape)
+            } else {
+                let glass: Glass = interactive ? .regular.interactive() : .regular
+                content.glassEffect(glass, in: .rect(cornerRadius: cornerRadius))
+            }
+        } else {
+            content.background(.ultraThickMaterial, in: shape)
+        }
+    }
+}

@@ -3,10 +3,7 @@ import FogPlayCore
 
 /// Вкладка «Профиль»: номер, версия сборки, выход и диагностика (журнал).
 ///
-/// Тексты — контент (материалы, не стекло); «Выйти из аккаунта» и «Журнал» —
-/// кнопки: на tvOS стекло и масштаб при фокусе даёт система, вручную их туда
-/// не добавляем (`liquid-glass`).
-///
+/// Тексты — контент (материалы, не стекло); действия — `ActionButton`.
 /// `.focusable(true)` на текстах оставлено: иначе ScrollView на tvOS
 /// не скроллится (FOCUS-03/06).
 struct ProfileTabView: View {
@@ -38,9 +35,9 @@ struct ProfileTabView: View {
             Image(systemName: "person.crop.circle.fill")
                 .font(DS.screenTitle)
                 .imageScale(.large)
-                .foregroundStyle(DS.accent)
+                .foregroundStyle(DS.brand)
 
-            VStack(alignment: .leading, spacing: DS.gridSpacing / 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("Профиль")
                     .font(DS.screenTitle)
                     .bold()
@@ -48,7 +45,7 @@ struct ProfileTabView: View {
 
                 Text(phoneNumber)
                     .font(DS.cardTitle)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.textSecondary)
                     .focusable(true)
             }
         }
@@ -57,16 +54,16 @@ struct ProfileTabView: View {
     // MARK: - Версия и адрес журнала
 
     private var details: some View {
-        VStack(alignment: .leading, spacing: DS.gridSpacing / 2) {
+        VStack(alignment: .leading, spacing: DS.sectionSpacing / 2) {
             Text("Версия \(controller.appVersion) (сборка \(controller.appBuild))")
                 .font(DS.secondary)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.textSecondary)
                 .focusable(true)
 
             if let url = controller.logURL {
                 Text("Журнал диагностики: \(url)")
                     .font(DS.secondary)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.textSecondary)
                     .focusable(true)
             }
         }
@@ -76,23 +73,14 @@ struct ProfileTabView: View {
 
     private var actions: some View {
         HStack(spacing: DS.gridSpacing) {
-            Button(role: .destructive) {
-                controller.logout()
-            } label: {
-                Label("Выйти из аккаунта", systemImage: "rectangle.portrait.and.arrow.right")
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .font(DS.body)
-
-            Button {
+            ActionButton("Журнал", symbol: "doc.text.fill", style: .plain) {
                 showJournal = true
-            } label: {
-                Label("Журнал", systemImage: "doc.text.fill")
             }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .font(DS.body)
+
+            ActionButton("Выйти из аккаунта", symbol: "rectangle.portrait.and.arrow.right",
+                         style: .destructive) {
+                controller.logout()
+            }
         }
     }
 

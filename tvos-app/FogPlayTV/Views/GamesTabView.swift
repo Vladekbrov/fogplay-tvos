@@ -3,10 +3,13 @@ import FogPlayCore
 
 /// «Игры» — каталог: сетка карточек 6 в ряд с системным подъёмом на фокусе.
 ///
-/// По `tvos-design`: 5–7 карточек в ряд на экран (DISTANCE-05), отступы —
-/// из дизайн-системы `DS` (DISTANCE-06), подъём и параллакс на фокусе даёт
+/// По `tvos-design`: 5–7 карточек в ряд на экран (DISTANCE-05), отступы — из
+/// дизайн-системы `DS` (DISTANCE-06), подъём и параллакс на фокусе даёт
 /// система (FOCUS-01/04), а фокусная цель есть всегда — иначе `ScrollView`
 /// на tvOS не прокручивается (REMOTE-01).
+///
+/// Состояния экрана — единым компонентом `ScreenStateView` (загрузка /
+/// ошибка с «Повторить» / пусто), как требует план редизайна.
 struct GamesTabView: View {
     @EnvironmentObject private var controller: SessionController
 
@@ -22,7 +25,9 @@ struct GamesTabView: View {
         NavigationStack {
             ScrollView {
                 if controller.games.isEmpty {
-                    emptyState
+                    ScreenStateView(state) {
+                        controller.loadGames()
+                    }
                 } else {
                     LazyVGrid(columns: columns, spacing: DS.gridSpacing) {
                         ForEach(controller.games, id: \.id) { game in
@@ -38,8 +43,7 @@ struct GamesTabView: View {
             .navigationTitle("Игры")
             // Экран игры — отдельный раздел стека вкладки. Модификатор
             // назначения обязательно ВНУТРИ `NavigationStack`: снаружи он
-            // на tvOS не срабатывает, и тап по карточке ничего не открывал
-            // (баг, виденный пользователем в сборках 4.2 и 5.1).
+            // на tvOS не срабатывает, и тап по карточке ничего не открывал.
             .navigationDestination(item: $pickerGame) { game in
                 GameServerView(game: game)
                     .environmentObject(controller)
@@ -47,13 +51,10 @@ struct GamesTabView: View {
         }
     }
 
-    /// Состояние пустого каталога: текст-заглушка фокусируемый — иначе
-    /// на tvOS `ScrollView` без фокусных целей не прокручивается.
-    private var emptyState: some View {
-        Text(controller.isBusy ? "Загружаем каталог…" : "Каталог пуст")
-            .font(DS.body)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .focusable(true)
+    /// Состояние экрана: загрузка → ошибка с повтором → пусто.
+    private var state: ScreenStateView.Kind {
+        if controller.isBusy { return .loading }
+        if let error = controller.errorText, !error.isEmpty { return .error(error) }
+        return .empty("Каталог пуст")
     }
 }

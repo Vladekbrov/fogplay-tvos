@@ -2,18 +2,20 @@ import SwiftUI
 import FogPlayCore
 
 /// Экран выбора сервера для игры — **отдельный раздел** стека вкладки
-/// «Игры» / «Я играл»: открывается пушем по тапу на карточку, назад
-/// уводит системная кнопка «Назад»/Menu на пульте (REMOTE-02).
+/// «Игры» / «Я играл»: открывается пушем по тапу на карточку, назад уводит
+/// системная кнопка «Назад»/Menu на пульте (REMOTE-02).
 ///
-/// Структура взята с сайта и Android TV-версии клиента
-/// (`game_servers_item__*` в APK): заголовок с рейтингом и описанием,
-/// переключатель «Свой аккаунт Steam» и справка по Steam, карточки
-/// быстрого выбора во всю ширину, список серверов строками с тегами,
-/// CPU/GPU, пингом и ценой.
+/// Структура — как на сайте и в Android TV-версии (`game_servers_item__*`):
+/// заголовок с рейтингом и описанием, переключатель «Свой аккаунт Steam»,
+/// карточки быстрого выбора, фильтры, список серверов с пингом.
 ///
 /// Опора: `tvos-design` (DISTANCE-01/03/06, FOCUS-01/02/05, ACCESS-01) и
-/// `liquid-glass` — стекло только на функциональных карточках быстрого
-/// выбора, строки серверов это контент: `DS.cardBackground`.
+/// официальный документ Apple «Adopting Liquid Glass» — стекло только на
+/// функциональных карточках быстрого выбора, строки серверов это контент:
+/// `DS.cardBackground`.
+///
+/// Фон — модификатором `.background`, не `ZStack` (ZStack ломал геометрию:
+/// контент центрировался и уезжал за верхний край экрана).
 struct GameServerView: View {
     @EnvironmentObject private var controller: SessionController
 
@@ -25,20 +27,26 @@ struct GameServerView: View {
     @State private var showSteamHelp = false
 
     var body: some View {
-        // Фон — модификатором `.background`, не ZStack (ZStack ломал
-        // геометрию: контент центрировался и уезжал за верхний край).
         ScrollView {
             LazyVStack(alignment: .leading, spacing: DS.gridSpacing) {
-                headerSection
-                controlsSection
-                filtersSection
-                autoPickSection
-                // Занятые компьютеры — только если они есть: пустая
-                // секция на 10-футовом экране это шум (DISTANCE-03).
-                if !controller.activeSessions.isEmpty {
-                    activeSessionsSection
+                header
+                settings
+                quickChoice
+                filters
+                if controller.isBusy && controller.computers.isEmpty {
+                    ScreenStateView(.loading)
+                } else if controller.computers.isEmpty {
+                    ScreenStateView(.empty("Серверы не найдены — измените фильтры")) {
+                        controller.loadComputers(gameId: game.id)
+                    }
+                } else {
+                    servers
                 }
-                serversSection
+                // Занятые компьютеры — только если они есть: пустая секция
+                // на 10-футовом экране это шум (DISTANCE-03).
+                if !controller.activeSessions.isEmpty {
+                    activeSessions
+                }
             }
             .padding(.horizontal, DS.safeInset)
             .padding(.vertical, 32)
@@ -62,9 +70,7 @@ struct GameServerView: View {
         )) {
             Button("Отмена", role: .cancel) { pendingStart = nil }
             Button("Продолжить") {
-                if let computer = pendingStart {
-                    startComputer(computer)
-                }
+                if let computer = pendingStart { startComputer(computer) }
                 pendingStart = nil
             }
         } message: {
@@ -88,13 +94,13 @@ struct GameServerView: View {
 
     // MARK: - Заголовок игры
 
-    /// Как на сайте: название, рейтинг (Metacritic) значком, чем игра
-    /// управляется и облачные сейвы, затем описание.
-    private var headerSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .center, spacing: 20) {
+    /// Как на сайте: название, рейтинг Metacritic значком, чем игра управляется
+    /// и облачные сейвы, затем описание.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: DS.sectionSpacing) {
+            HStack(alignment: .center, spacing: DS.sectionSpacing) {
                 Text(game.name)
-                    .font(DS.screenTitle)
+                    .font(DS.display)
                     .lineLimit(2)
 
                 if let score = game.metacriticScore {
@@ -104,6 +110,7 @@ struct GameServerView: View {
                         Text("\(score)")
                             .font(DS.secondary)
                             .bold()
+                            .monosposedDigit()
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -114,17 +121,17 @@ struct GameServerView: View {
 
             HStack(spacing: 10) {
                 if game.savesOnline == "1" {
-                    tag("Сейвы в облаке МТС", tint: DS.positive)
+                    Tag("Сейвы в облаке МТС", symbol: "icloud.and.arrow.up", tint: DS.positive)
                 }
                 if game.gamepad == "1" {
-                    tag("Геймпад", tint: .secondary)
+                    Tag("Геймпад", symbol: "gamecontroller", tint: DS.textSecondary)
                 }
             }
 
             if let description = game.description, !description.isEmpty {
                 Text(description)
                     .font(DS.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.textSecondary)
                     .lineLimit(4)
                     .frame(maxWidth: 900, alignment: .leading)
             }
@@ -134,14 +141,11 @@ struct GameServerView: View {
     // MARK: - Настройки
 
     /// Как на сайте: переключатель «Свой аккаунт Steam» и справка по Steam.
-    private var controlsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Настройки")
-                .font(DS.sectionTitle)
-                .fontWeight(.semibold)
-                .foregroundStyle(DS.brand)
+    private var settings: some View {
+        VStack(alignment: .leading, spacing: DS.sectionSpacing) {
+            SectionHeader("Настройки")
 
-            HStack(spacing: 28) {
+            HStack(spacing: DS.gridSpacing) {
                 Button {
                     let on = controller.steamFilter != .yes
                     controller.setSteamFilter(on ? .yes : .no)
@@ -153,7 +157,7 @@ struct GameServerView: View {
                         // цветом (FOCUS-01/ACCESS-01).
                         Image(systemName: controller.steamFilter == .yes ? "checkmark.square.fill" : "square")
                             .font(DS.body)
-                            .foregroundStyle(controller.steamFilter == .yes ? DS.brand : .secondary)
+                            .foregroundStyle(controller.steamFilter == .yes ? DS.brand : DS.textSecondary)
                         Text("Свой аккаунт Steam")
                             .font(DS.body)
                     }
@@ -161,85 +165,9 @@ struct GameServerView: View {
                 .buttonStyle(.card)
                 .accessibilityValue(controller.steamFilter == .yes ? "включено" : "выключено")
 
-                Button {
+                ActionButton("Как играть в Steam?", symbol: "info.circle", style: .plain) {
                     showSteamHelp = true
-                } label: {
-                    Label("Как играть в Steam?", systemImage: "info.circle")
-                        .font(DS.secondary)
                 }
-                .buttonStyle(.card)
-            }
-        }
-    }
-
-    // MARK: - Фильтры серверов
-
-    /// Фильтры — это параметры API компьютеров (`save`, `steamacc`,
-    /// `hasStoreAccount`), поэтому они остаются: сайт показывает то же
-    /// самое тегами в строках серверов.
-    private var filtersSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Фильтры")
-                .font(DS.sectionTitle)
-                .fontWeight(.semibold)
-                .foregroundStyle(DS.brand)
-
-            if game.savesOnline == "1" {
-                filterRow(title: "Облачные сейвы", selection: controller.savesFilter) { filter in
-                    controller.setSavesFilter(filter)
-                    controller.loadComputers(gameId: game.id)
-                }
-            }
-            filterRow(title: "Нужен Steam", selection: controller.steamGameFilter) { filter in
-                controller.setSteamGameFilter(filter)
-                controller.loadComputers(gameId: game.id)
-            }
-        }
-    }
-
-    /// Ряд фильтра: подпись + чипы «Все / Да / Нет». Выбор передаётся и
-    /// стилем кнопки, и цветом (FOCUS-01: никогда только цветом). Разные
-    /// стили кнопок нельзя выбрать тернарником — тип не выводится, поэтому
-    /// ветви через `Group`.
-    private func filterRow(title: String,
-                           selection: SessionController.ComputerFilter,
-                           onChange: @escaping (SessionController.ComputerFilter) -> Void) -> some View {
-        HStack(spacing: 20) {
-            Text(title)
-                .font(DS.body)
-                .frame(width: 300, alignment: .leading)
-
-            HStack(spacing: 12) {
-                ForEach(SessionController.ComputerFilter.allCases, id: \.self) { filter in
-                    filterChip(filter, selected: selection == filter) {
-                        onChange(filter)
-                    }
-                }
-            }
-        }
-    }
-
-    private func filterChip(_ filter: SessionController.ComputerFilter,
-                            selected: Bool,
-                            action: @escaping () -> Void) -> some View {
-        Group {
-            if selected {
-                Button(action: action) {
-                    Text(filter.label)
-                        .font(DS.secondary)
-                        .padding(.horizontal, 22)
-                        .padding(.vertical, 10)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(DS.brand)
-            } else {
-                Button(action: action) {
-                    Text(filter.label)
-                        .font(DS.secondary)
-                        .padding(.horizontal, 22)
-                        .padding(.vertical, 10)
-                }
-                .buttonStyle(.bordered)
             }
         }
     }
@@ -247,214 +175,154 @@ struct GameServerView: View {
     // MARK: - Быстрый выбор
 
     /// Три карточки авто-подбора во всю ширину — как на сайте: значок,
-    /// заголовок, описание, цена и кнопка старта.
-    private var autoPickSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Быстрый выбор")
-                .font(DS.sectionTitle)
-                .fontWeight(.semibold)
-                .foregroundStyle(DS.brand)
+    /// заголовок, описание, цена. Нажатие начинает игру.
+    private var quickChoice: some View {
+        VStack(alignment: .leading, spacing: DS.sectionSpacing) {
+            SectionHeader("Быстрый выбор",
+                          subtitle: "Приложение само подберёт сервер под ваш выбор")
 
             // Группировка стекла: на tvOS 26 карточки сливаются в одно
             // стекло, края не задваиваются между элементами.
             GlassGroup(spacing: DS.gridSpacing) {
                 VStack(spacing: DS.gridSpacing) {
-                    autoCard(
+                    AutoPickCard(
                         title: "Лучшая цена",
                         description: "Минимальная цена за час игры",
                         symbol: "tag.fill",
-                        candidate: controller.autoCandidates?.minPrice.first
-                    )
-                    autoCard(
+                        price: candidatePrice(controller.autoCandidates?.minPrice.first)
+                    ) {
+                        startAuto(controller.autoCandidates?.minPrice.first)
+                    }
+                    AutoPickCard(
                         title: "Выбор геймеров",
                         description: "Оптимальное соотношение цены и мощности",
                         symbol: "person.3.fill",
-                        candidate: controller.autoCandidates?.optimum.first
-                    )
-                    autoCard(
+                        price: candidatePrice(controller.autoCandidates?.optimum.first)
+                    ) {
+                        startAuto(controller.autoCandidates?.optimum.first)
+                    }
+                    AutoPickCard(
                         title: "Мощный",
                         description: "Максимальная производительность",
                         symbol: "cpu",
-                        candidate: controller.autoCandidates?.maxPower.first
-                    )
-                }
-            }
-        }
-    }
-
-    /// Карточка быстрого выбора — функциональный элемент управления
-    /// (нажатие начинает игру), поэтому здесь уместно Liquid Glass.
-    /// Стекло идёт последним модификатором, после layout.
-    private func autoCard(title: String, description: String, symbol: String,
-                          candidate: AutoCandidate?) -> some View {
-        HStack(spacing: 24) {
-            Image(systemName: symbol)
-                .font(DS.sectionTitle)
-                .foregroundStyle(DS.brand)
-                .frame(width: 64, height: 64)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title.uppercased())
-                    .font(DS.cardTitle)
-                Text(description)
-                    .font(DS.secondary)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-
-            Spacer(minLength: 24)
-
-            if let candidate = candidate {
-                VStack(alignment: .trailing, spacing: 10) {
-                    Text(candidatePrice(candidate))
-                        .font(DS.sectionTitle)
-                        .bold()
-                    Button("Начать игру") {
-                        controller.startStream(game, auto: candidate,
-                                               steamAccount: controller.steamFilter == .yes)
+                        price: candidatePrice(controller.autoCandidates?.maxPower.first)
+                    ) {
+                        startAuto(controller.autoCandidates?.maxPower.first)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .tint(DS.brand)
-                    .font(DS.body)
                 }
-            } else {
-                Text("нет в наличии")
-                    .font(DS.secondary)
-                    .foregroundStyle(.secondary)
             }
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // FOCUS-05: цель не меньше 250×150 pt.
-        .frame(minHeight: DS.cardMinHeight)
-        .glassPanel(cornerRadius: DS.radiusCard)
     }
 
-    private func candidatePrice(_ candidate: AutoCandidate) -> String {
-        guard let price = candidate.price, !price.isEmpty else {
-            return "Цена по тарифу"
-        }
+    private func candidatePrice(_ candidate: AutoCandidate?) -> String? {
+        guard let candidate, let price = candidate.price, !price.isEmpty else { return nil }
         return "\(price) ₽/час"
     }
 
-    // MARK: - Занятые компьютеры
+    private func startAuto(_ candidate: AutoCandidate?) {
+        guard let candidate else { return }
+        controller.startStream(game, auto: candidate,
+                               steamAccount: controller.steamFilter == .yes)
+    }
 
-    @ViewBuilder
-    private var activeSessionsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Занятые компьютеры — активные сессии")
-                .font(DS.sectionTitle)
-                .fontWeight(.semibold)
-                .foregroundStyle(DS.brand)
+    // MARK: - Фильтры
 
-            ForEach(controller.activeSessions) { session in
-                HStack(spacing: 20) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(session.computerName ?? "Компьютер")
-                            .font(DS.cardTitle)
-                        Text("сессия \(session.hash.prefix(10))…")
-                            .font(DS.secondary)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                    Spacer()
-                    Button("Освободить", role: .destructive) {
-                        controller.finishActiveSession(hash: session.hash)
-                    }
-                    .buttonStyle(.bordered)
+    /// Фильтры — это параметры API компьютеров (`save`, `hasStoreAccount`),
+    /// поэтому они остаются: сайт показывает то же самое тегами в строках.
+    private var filters: some View {
+        VStack(alignment: .leading, spacing: DS.sectionSpacing) {
+            SectionHeader("Фильтры")
+
+            if game.savesOnline == "1" {
+                FilterChips(
+                    title: "Облачные сейвы",
+                    options: SessionController.ComputerFilter.allCases.map(\.label),
+                    selectedIndex: SessionController.ComputerFilter.allCases
+                        .firstIndex(of: controller.savesFilter) ?? 0
+                ) { index in
+                    let filter = SessionController.ComputerFilter.allCases[index]
+                    controller.setSavesFilter(filter)
+                    controller.loadComputers(gameId: game.id)
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    DS.cardBackground,
-                    in: RoundedRectangle(cornerRadius: DS.radiusCard, style: .continuous)
-                )
+            }
+
+            FilterChips(
+                title: "Нужен Steam",
+                options: SessionController.ComputerFilter.allCases.map(\.label),
+                selectedIndex: SessionController.ComputerFilter.allCases
+                    .firstIndex(of: controller.steamGameFilter) ?? 0
+            ) { index in
+                let filter = SessionController.ComputerFilter.allCases[index]
+                controller.setSteamGameFilter(filter)
+                controller.loadComputers(gameId: game.id)
             }
         }
     }
 
     // MARK: - Серверы
 
-    private var serversSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Серверы: \(controller.computers.count)")
-                .font(DS.sectionTitle)
-                .fontWeight(.semibold)
-                .foregroundStyle(DS.brand)
+    private var servers: some View {
+        VStack(alignment: .leading, spacing: DS.sectionSpacing) {
+            SectionHeader("Серверы: \(controller.computers.count)",
+                          subtitle: "Пинг показан справа — до 100 мс управление комфортное")
 
             ForEach(controller.computers) { computer in
-                serverRow(computer)
+                ServerRow(
+                    name: computer.name,
+                    tags: tags(for: computer),
+                    cpu: computer.cpu ?? "—",
+                    gpu: computer.gpu ?? "—",
+                    ping: computer.bestPing,
+                    price: DS.priceText(computer.displayPrice, prefix: "")
+                ) {
+                    confirmOrStart(computer)
+                }
             }
         }
     }
 
-    /// Строка сервера во всю ширину — как на сайте: слева имя, теги и
-    /// CPU/GPU, справа пинг и цена. Строка — контент (материал/подложка),
-    /// не стекло: `liquid-glass` — стекло только для функциональных
-    /// элементов.
-    private func serverRow(_ computer: FogplayComputer) -> some View {
-        Button {
-            confirmOrStart(computer)
-        } label: {
-            HStack(alignment: .top, spacing: 28) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(computer.name.uppercased())
-                        .font(DS.cardTitle)
-
-                    HStack(spacing: 8) {
-                        if computer.needSteamAccount {
-                            tag("Steam", tint: DS.accent)
-                        }
-                        if computer.supportsSaves(gameId: game.id) {
-                            tag("Сейвы в облаке МТС", tint: DS.positive)
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        specRow("CPU", computer.cpu ?? "—")
-                        specRow("GPU", computer.gpu ?? "—")
-                    }
-                }
-
-                Spacer(minLength: 28)
-
-                VStack(alignment: .trailing, spacing: 14) {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("ПИНГ")
-                            .font(DS.badge)
-                            .foregroundStyle(.secondary)
-                        Text(computer.bestPing.map { "\($0) мс" } ?? "—")
-                            .font(DS.sectionTitle)
-                            .bold()
-                            .monospacedDigit()
-                            .foregroundStyle((computer.bestPing ?? 0) > 100 ? DS.warning : DS.positive)
-                    }
-                    Text(priceText(computer))
-                        .font(DS.sectionTitle)
-                        .bold()
-                }
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                DS.cardBackground,
-                in: RoundedRectangle(cornerRadius: DS.radiusCard, style: .continuous)
-            )
+    private func tags(for computer: FogplayComputer) -> [Tag] {
+        var result: [Tag] = []
+        if computer.needSteamAccount {
+            result.append(Tag("Steam", symbol: "gamecontroller", tint: DS.accent))
         }
-        .buttonStyle(.card)
-        .accessibilityLabel("\(computer.name), пинг \(computer.bestPing.map { "\($0) мс" } ?? "неизвестен")")
+        if computer.supportsSaves(gameId: game.id) {
+            result.append(Tag("Сейвы в облаке МТС", symbol: "icloud.and.arrow.up", tint: DS.positive))
+        }
+        return result
     }
 
-    /// Строка характеристики: серая подпись + значение.
-    private func specRow(_ label: String, _ value: String) -> some View {
-        HStack(spacing: 8) {
-            Text(label)
-                .font(DS.secondary)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(DS.secondary)
-                .lineLimit(1)
+    // MARK: - Занятые компьютеры
+
+    @ViewBuilder
+    private var activeSessions: some View {
+        VStack(alignment: .leading, spacing: DS.sectionSpacing) {
+            SectionHeader("Занятые компьютеры",
+                          subtitle: "Активные сессии — освободив компьютер, вы завершите сессию")
+
+            ForEach(controller.activeSessions) { session in
+                HStack(spacing: DS.gridSpacing) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(session.computerName ?? "Компьютер")
+                            .font(DS.cardTitle)
+                        Text("сессия \(session.hash.prefix(10))…")
+                            .font(DS.secondary)
+                            .foregroundStyle(DS.textSecondary)
+                            .monosposedDigit()
+                    }
+                    Spacer()
+                    ActionButton("Освободить", symbol: "xmark.circle.fill", style: .destructive) {
+                        controller.finishActiveSession(hash: session.hash)
+                    }
+                }
+                .padding(DS.cardPadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    DS.cardBackground,
+                    in: RoundedRectangle(cornerRadius: DS.radiusCard, style: .continuous)
+                )
+                .focusable(true)
+            }
         }
     }
 
@@ -474,24 +342,5 @@ struct GameServerView: View {
             computer: computer,
             steamAccount: controller.steamFilter == .yes
         )
-    }
-
-    // MARK: - Значки и подписи
-
-    /// Плашка-тег (как `taxonomies` на сайте).
-    private func tag(_ text: String, tint: Color) -> some View {
-        Text(text)
-            .font(DS.badge)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(tint.opacity(0.25), in: Capsule())
-            .foregroundStyle(.white)
-    }
-
-    /// Цена сервера: со скидкой, если она есть.
-    private func priceText(_ computer: FogplayComputer) -> String {
-        guard let price = computer.displayPrice else { return "Цена по тарифу" }
-        let amount = price == price.rounded() ? String(Int(price)) : String(format: "%.0f", price)
-        return "\(amount) ₽/час"
     }
 }

@@ -2,12 +2,14 @@ import SwiftUI
 import Foundation
 import FogPlayCore
 
-/// Карточка игры для каталога: обложка 16:9, значки (облачные сейвы и
-/// геймпад — только если игра правда поддерживает), название и цена.
+/// Карточка игры каталога.
+///
+/// Структура — как в Android TV-версии (`card_game_tv.xml`) и на сайте:
+/// постер 16:9, название в две строки, мета-блок (облачные сейвы + цена).
 ///
 /// По `tvos-design`: подъём и параллакс на фокусе даёт система через
-/// `.buttonStyle(.card)` (FOCUS-01/04) — свои `focusScale` и стекло
-/// поверх не добавляем. Значки — контент поверх картинки, поэтому
+/// `.buttonStyle(.card)` (FOCUS-01/04) — свои масштабы и стекло поверх не
+/// добавляем. Значки — контент поверх картинки, поэтому материал
 /// `.ultraThinMaterial`, а не Liquid Glass.
 struct GameCardView: View {
     let game: FogplayGame
@@ -16,9 +18,8 @@ struct GameCardView: View {
     /// Размер кружка-значка.
     private let badgeSize: CGFloat = 44
     /// Высота блока названия: две строки `DS.cardTitle` (headline на tvOS
-    /// ≈ 38pt, line height ≈ 44pt). Блок обязан вместить обе строки: если
-    /// высоты не хватит, SwiftUI ужимает текст до одной строки и режет
-    /// название многоточием — именно это и происходило.
+    /// ≈ 38pt, line height ≈ 44pt). Блок обязан вместить обе строки — иначе
+    /// SwiftUI ужимает текст до одной строки и режет название многоточием.
     private let nameHeight: CGFloat = 92
 
     var body: some View {
@@ -30,9 +31,7 @@ struct GameCardView: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .frame(height: nameHeight, alignment: .topLeading)
-                Text(priceText)
-                    .font(DS.cardSubtitle)
-                    .foregroundStyle(.secondary)
+                meta
             }
             .padding(8)
         }
@@ -42,11 +41,11 @@ struct GameCardView: View {
         .accessibilityHint("Открывает экран выбора сервера")
     }
 
-    // MARK: - Обложка
+    // MARK: - Постер
 
-    /// Обложка 16:9 (DISTANCE-04). Пока картинка не загружена —
-    /// `DS.cardBackground`, чтобы карточки не «прыгали» и фокусная цель
-    /// не меняла размер (FOCUS-05). Скругление — `DS.radiusCard`.
+    /// Постер 16:9 (DISTANCE-04). Пока картинка не загружена —
+    /// `DS.cardBackground`, чтобы карточки не «прыгали» и фокусная цель не
+    /// меняла размер (FOCUS-05).
     private var cover: some View {
         ZStack(alignment: .topTrailing) {
             coverImage
@@ -81,7 +80,7 @@ struct GameCardView: View {
         return URL(string: raw, relativeTo: FogPlayHost.fogplay.baseURL)
     }
 
-    // MARK: - Значки на обложке
+    // MARK: - Значки на постере
 
     /// Значок облачных сейвов (`saves_online == "1"`) и значок геймпада
     /// (`gamepad == "1"`): рисуем только то, что игра правда умеет.
@@ -104,8 +103,6 @@ struct GameCardView: View {
 
     private var showsGamepad: Bool { game.gamepad == "1" }
 
-    /// Кружок-значок на обложке. Это контент поверх картинки — материал,
-    /// а не Liquid Glass (стекло только для функциональных элементов).
     private func badge(symbol: String, title: String) -> some View {
         Image(systemName: symbol)
             .font(DS.badge)
@@ -115,22 +112,21 @@ struct GameCardView: View {
             .accessibilityLabel(title)
     }
 
-    // MARK: - Цена
+    // MARK: - Мета-блок
 
-    /// Цена на карточке: «от N ₽/час» по `min_price` игры. Если цены
-    /// нет — понятная надпись, а не пустое место.
-    private var priceText: String {
-        guard let price = game.minPrice else { return "Цена по тарифу" }
-        let amount = Self.priceFormatter.string(from: NSNumber(value: price)) ?? "\(Int(price))"
-        return "от \(amount) ₽/час"
+    /// Мета-блок как на сайте: поддержка сейвов и цена за час.
+    private var meta: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            if showsSaves {
+                Text("Сейвы в облаке")
+                    .font(DS.badge)
+                    .foregroundStyle(DS.positive)
+            }
+            Spacer(minLength: 8)
+            Text(DS.priceText(game.minPrice))
+                .font(DS.cardSubtitle)
+                .foregroundStyle(DS.textSecondary)
+                .monosposedDigit()
+        }
     }
-
-    /// Формат цены: «120», а не «120.00».
-    private static let priceFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = 0
-        return formatter
-    }()
 }

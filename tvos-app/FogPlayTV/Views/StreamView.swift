@@ -8,10 +8,12 @@ import FogPlayCore
 /// data channel), здесь — только отображение. Диагностических кнопок и
 /// полей на экране намеренно нет: всё лишнее уехало в «Журнал».
 ///
-/// Оформление — по навыкам `tvos-design` и `liquid-glass`: типографика и
-/// геометрия из `DS`, стекло только у функциональных оверлеев поверх медиа,
-/// фокусное состояние кнопкам даёт система (FOCUS-01), а кнопка «Назад»
-/// всегда закрывает меню (REMOTE-02 — перехват в `RootView.onExitCommand`).
+/// Оформление — по навыку `tvos-design` и официальному документу Apple
+/// «Adopting Liquid Glass»: типографика и геометрия из `DS`, стекло только у
+/// функциональных оверлеев поверх медиа (`.clear` + затемнение), кнопки —
+/// `ActionButton` (системные glass-стили на tvOS 26), фокусное состояние
+/// кнопкам даёт система (FOCUS-01), а кнопка «Назад» всегда закрывает меню
+/// (REMOTE-02 — перехват в `RootView.onExitCommand`).
 struct StreamView: View {
     @EnvironmentObject private var controller: SessionController
 
@@ -58,8 +60,7 @@ struct StreamView: View {
     /// Диагностика поверх видео: слева сверху, внутри безопасной зоны
     /// (DISTANCE-06). Панель — функциональный оверлей над медиа, поэтому ей
     /// положено стекло: на tvOS 26 прозрачный вариант `.clear` (навык
-    /// `liquid-glass`: clear — только над видео), иначе — плотный материал,
-    /// как в `GlassStyles.glassPanel`.
+    /// `liquid-glass`: clear — только над видео), иначе — плотный материал.
     private var metricsOverlay: some View {
         VStack(alignment: .leading, spacing: DS.gridSpacing / 2) {
             metricRow("Пинг", "\(controller.streamMetrics.ping) мс")
@@ -83,11 +84,11 @@ struct StreamView: View {
     private func metricRow(_ title: String, _ value: String) -> some View {
         HStack(spacing: DS.gridSpacing) {
             Text(title)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.textSecondary)
                 .frame(width: labelColumn, alignment: .leading)
             Text(value)
                 .bold()
-                .monospacedDigit()
+                .monosposedDigit()
         }
     }
 
@@ -105,6 +106,7 @@ struct StreamView: View {
                 Text("Сессия")
                     .font(DS.screenTitle)
                     .bold()
+                    .focusable(true)
 
                 VStack(spacing: DS.gridSpacing) {
                     menuButton(
@@ -129,23 +131,20 @@ struct StreamView: View {
                         controller.toggleVideoFill()
                     }
 
-                    Button(role: .destructive) {
+                    // Выход помечен и destructive-ролью, и своей иконкой, и
+                    // подписью — различим не только цветом (ACCESS-01).
+                    ActionButton("Выйти из сессии", symbol: "power", style: .destructive) {
                         controller.closeStreamMenu()
                         controller.stopStream()
-                    } label: {
-                        Label("Выйти из сессии", systemImage: "power")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .font(DS.body)
-                    .frame(maxWidth: .infinity)
                     .focused($focusedItem, equals: .exit)
                 }
                 .frame(width: 640)
 
                 Text("Закрыть — кнопка «Назад» на пульте")
                     .font(DS.secondary)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.textSecondary)
+                    .focusable(true)
             }
             .padding(DS.safeInset / 2)
             .glassPanel(cornerRadius: DS.radiusPanel)
@@ -154,24 +153,18 @@ struct StreamView: View {
 
     private func menuButton(_ title: String, symbol: String, item: MenuItem,
                             action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-        }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .font(DS.body)
-        .frame(maxWidth: .infinity)
-        .focused($focusedItem, equals: item)
+        ActionButton(title, symbol: symbol, style: .plain, action: action)
+            .focused($focusedItem, equals: item)
     }
 }
 
 /// Стекло поверх видео для панели метрик.
 ///
-/// По навыку `liquid-glass` прозрачное стекло (`.clear`) уместно только над
-/// медиа, поэтому на tvOS 26 берём именно его плюс приглушение 35 % — кадр
-/// стрима бывает ярким, и цифры должны читаться (DISTANCE-02). На tvOS 17–25
-/// — плотный материал, как в `GlassStyles.glassPanel`. При «уменьшении
-/// прозрачности» стекла нет вовсе: сплошная тёмная подложка.
+/// По официальному документу Apple прозрачное стекло (`.clear`) уместно только
+/// над медиа, поэтому на tvOS 26 берём именно его плюс приглушение 35 % — кадр
+/// стрима бывает ярким, и цифры должны читаться (DISTANCE-02). На tvOS 17–25 —
+/// плотный материал. При «уменьшении прозрачности» стекла нет вовсе:
+/// сплошная тёмная подложка.
 private struct MediaGlass: ViewModifier {
     let cornerRadius: CGFloat
     /// Системная настройка «уменьшение прозрачности»: стекло не подходит,
