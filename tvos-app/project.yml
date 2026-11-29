@@ -58,20 +58,6 @@ targets:
         Release:
           SWIFT_COMPILATION_MODE: wholemodule
 
-# Схема для UI-тестов: без неё XcodeGen генерирует схему тест-таргета
-# без поддерживаемых платформ, и xcodebuild собирает приложение под
-# устройство вместо симулятора.
-schemes:
-  FogPlayTVTests:
-    build:
-      targets:
-        FogPlayTV: all
-        FogPlayTVUITests: [test]
-    test:
-      config: Debug
-      targets:
-        - name: FogPlayTVUITests
-
   # UI-тесты tvOS: проверяют в симуляторе то, что нельзя проверить
   # юнит-тестами ядра — открытие карточки игры, полноэкранную раскладку.
   # Запускаются job'ом <Simulator smoke (tvOS)> в CI.
@@ -91,3 +77,16 @@ schemes:
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: 3
         TEST_TARGET_NAME: FogPlayTV
+# Схема для UI-тестов: без неё XcodeGen генерирует схему тест-таргета
+# без поддерживаемых платформ, и xcodebuild собирает приложение под
+# устройство вместо симулятора.
+schemes:
+  FogPlayTVTests:
+    build:
+      targets:
+        FogPlayTV: all
+        FogPlayTVUITests: test
+    test:
+      config: Debug
+      targets:
+        - name: FogPlayTVUITests
