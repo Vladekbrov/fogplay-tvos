@@ -114,19 +114,24 @@ struct GameCardView: View {
 
     // MARK: - Мета-блок
 
-    /// Мета-блок как на сайте: поддержка сейвов и цена за час.
+    /// Мета-блок как на сайте: цена за час. Поддержка сейвов уже показана
+    /// значком на постере — дублировать её текстом в узкой карточке значило
+    /// ломать строку («от 35 / ₽/час»).
     private var meta: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            if showsSaves {
-                Text("Сейвы в облаке")
-                    .font(DS.badge)
-                    .foregroundStyle(DS.positive)
-            }
-            Spacer(minLength: 8)
             Text(DS.priceText(game.minPrice))
                 .font(DS.cardSubtitle)
                 .foregroundStyle(DS.textSecondary)
+                .lineLimit(1)
                 .monospacedDigit()
+
+            Spacer(minLength: 8)
+
+            if game.metacriticScore != nil {
+                Image(systemName: "star.fill")
+                    .font(DS.badge)
+                    .foregroundStyle(DS.brand)
+            }
         }
     }
 }
