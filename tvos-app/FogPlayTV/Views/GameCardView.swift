@@ -80,7 +80,7 @@ struct GameCardView: View {
 
     private func badge(icon: String, tint: Color) -> some View {
         Image(systemName: icon)
-            .font(.caption2)
+            .font(.caption)
             .foregroundStyle(tint)
             .padding(5)
             .background(.black.opacity(0.55), in: Circle())

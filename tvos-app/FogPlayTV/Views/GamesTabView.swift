@@ -6,7 +6,7 @@ struct GamesTabView: View {
     @EnvironmentObject private var controller: SessionController
     @State private var pickerGame: FogplayGame?
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 20), count: 6)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 28), count: 6)
 
     var body: some View {
         ScrollView {
