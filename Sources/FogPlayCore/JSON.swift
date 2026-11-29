@@ -106,6 +106,8 @@ extension JSON {
         switch self {
         case .int(let i): return i
         case .double(let d) where d == d.rounded(): return Int(d)
+        // Числа строками тоже приходят — см. doubleValue.
+        case .string(let s): return Int(s.replacingOccurrences(of: ",", with: "."))
         default: return nil
         }
     }
@@ -114,6 +116,9 @@ extension JSON {
         switch self {
         case .double(let d): return d
         case .int(let i): return Double(i)
+        // Живой сервер присылает числа строками: price_with_discount: "35",
+        // paymentAmount: "35,00" — без этого парсинг терял цену.
+        case .string(let s): return Double(s.replacingOccurrences(of: ",", with: "."))
         default: return nil
         }
     }
