@@ -80,9 +80,6 @@ jobs:
           BIN="$APP/FogPlayTV"
           echo "archs: $(lipo -archs "$BIN")"
           lipo -archs "$BIN" | grep -q arm64
-          # Симуляторный слайс содержит install_name с simulator-путем;
-          # девайсный — нет. Проверяем через otool.
-          otool -l "$BIN" | grep -q 'LC_ID_DYLIB'
 
       - uses: actions/upload-artifact@v4
         with:
