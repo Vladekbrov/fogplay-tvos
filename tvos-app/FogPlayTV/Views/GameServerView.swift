@@ -25,32 +25,28 @@ struct GameServerView: View {
     @State private var showSteamHelp = false
 
     var body: some View {
-        // ВАЖНО: `.frame(maxWidth: .infinity, maxHeight: .infinity)` — на
-        // ScrollView внутри ZStack. Без него ZStack центрирует содержимое,
-        // и верх экрана (заголовок, быстрый выбор) уезжает за край.
-        ZStack {
-            AppBackground()
-
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: DS.gridSpacing) {
-                    headerSection
-                    controlsSection
-                    filtersSection
-                    autoPickSection
-                    // Занятые компьютеры — только если они есть: пустая
-                    // секция на 10-футовом экране это шум (DISTANCE-03).
-                    if !controller.activeSessions.isEmpty {
-                        activeSessionsSection
-                    }
-                    serversSection
+        // Фон — модификатором `.background`, не ZStack (ZStack ломал
+        // геометрию: контент центрировался и уезжал за верхний край).
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: DS.gridSpacing) {
+                headerSection
+                controlsSection
+                filtersSection
+                autoPickSection
+                // Занятые компьютеры — только если они есть: пустая
+                // секция на 10-футовом экране это шум (DISTANCE-03).
+                if !controller.activeSessions.isEmpty {
+                    activeSessionsSection
                 }
-                .padding(.horizontal, DS.safeInset)
-                .padding(.vertical, 32)
-                // Нижний запас: последняя секция не срезана краем экрана.
-                .padding(.bottom, 80)
+                serversSection
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, DS.safeInset)
+            .padding(.vertical, 32)
+            // Нижний запас: последняя секция не срезана краем экрана.
+            .padding(.bottom, 80)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { AppBackground() }
         .navigationTitle(game.name)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {

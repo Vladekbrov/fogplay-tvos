@@ -40,39 +40,35 @@ struct MainMenuView: View {
     @State private var tab: MainTab = .games
 
     var body: some View {
-        // ВАЖНО: `.frame(maxWidth: .infinity, maxHeight: .infinity)` — на самом
-        // VStack, а не на внутреннем Group. Иначе VStack становится выше
-        // экрана, ZStack центрирует его, и верх (пилюля вкладок) уезжает за
-        // верхний край экрана — пилюли не видно, а контент срезан сверху.
-        ZStack {
-            AppBackground()
+        // Фон — модификатором `.background`, НЕ ZStack: ZStack с фоном
+        // внутри ломал геометрию (контент центрировался и уезжал за верхний
+        // край экрана — панель вкладок оказывалась на y = -129). VStack
+        // остаётся корневым view и заполняет окно, а фон рисуется позади.
+        VStack(spacing: 0) {
+            TopTabBar(selection: $tab)
+                .padding(.horizontal, 60)
+                .padding(.top, 24)
+                .padding(.bottom, 12)
 
-            VStack(spacing: 0) {
-                TopTabBar(selection: $tab)
-                    .padding(.horizontal, 60)
-                    .padding(.top, 24)
-                    .padding(.bottom, 12)
-
-                Group {
-                    switch tab {
-                    case .games:
-                        GamesTabView()
-                    case .library:
-                        LibraryTabView()
-                    case .sessions:
-                        SessionsTabView()
-                    case .profile:
-                        ProfileTabView()
-                    }
+            Group {
+                switch tab {
+                case .games:
+                    GamesTabView()
+                case .library:
+                    LibraryTabView()
+                case .sessions:
+                    SessionsTabView()
+                case .profile:
+                    ProfileTabView()
                 }
-                // Заполнение и на VStack, и на Group: без него Group берёт
-                // свою идеальную высоту (контент вкладки выше экрана),
-                // VStack переполняется, ZStack центрирует его — и панель
-                // вкладок уезжает за верхний край экрана (y = -129).
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            // Заполнение и на VStack, и на Group: без заполнения Group
+            // берёт свою идеальную высоту (контент вкладки выше экрана) и
+            // выталкивает панель вкладок за верхний край.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { AppBackground() }
         .onAppear {
             controller.refreshActiveSessions()
             let saved = UserDefaults.standard.string(forKey: "mainTab") ?? ""
