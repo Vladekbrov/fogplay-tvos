@@ -1,0 +1,5 @@
+[design] finish=stop usage={'prompt_tokens': 2637, 'total_tokens': 3325, 'completion_tokens': 688, 'prompt_tokens_details': None} files=[]
+[components] finish=stop usage={'prompt_tokens': 3490, 'total_tokens': 5042, 'completion_tokens': 1552, 'prompt_tokens_details': None} files=[]
+[shell] finish=stop usage={'prompt_tokens': 5385, 'total_tokens': 6671, 'completion_tokens': 1286, 'prompt_tokens_details': None} files=[]
+[game] finish=stop usage={'prompt_tokens': 7177, 'total_tokens': 9406, 'completion_tokens': 2229, 'prompt_tokens_details': None} files=[]
+[rest] finish=stop usage={'prompt_tokens': 9987, 'total_tokens': 12241, 'completion_tokens': 2254, 'prompt_tokens_details': None} files=[]

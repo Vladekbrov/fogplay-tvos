@@ -1,8 +1,8 @@
-﻿name: CI
+name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, 'agent/**']
   pull_request:
   workflow_dispatch:
 
