@@ -77,10 +77,20 @@ targets:
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: 3
         TEST_TARGET_NAME: FogPlayTV
-# Схема для UI-тестов: без неё XcodeGen генерирует схему тест-таргета
-# без поддерживаемых платформ, и xcodebuild собирает приложение под
-# устройство вместо симулятора.
+# Явные схемы: с секцией schemes XcodeGen перестаёт генерировать схемы
+# автоматически, поэтому схему приложения задаём тоже.
+#
+# FogPlayTV - схема приложения (её используют сборка приложения и IPA).
+# FogPlayTVTests - схема для UI-тестов: без приложения в build-targets
+# XcodeGen генерировал схему тест-таргета без поддерживаемых платформ,
+# и xcodebuild собирал приложение под устройство вместо симулятора.
 schemes:
+  FogPlayTV:
+    build:
+      targets:
+        FogPlayTV: all
+    run:
+      targets: FogPlayTV
   FogPlayTVTests:
     build:
       targets:
