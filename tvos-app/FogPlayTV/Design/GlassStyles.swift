@@ -13,17 +13,29 @@ extension View {
 
     /// Стеклянная панель (оверлей/меню/фильтры): tvOS 26 — настоящее
     /// Liquid Glass, иначе ультратолстый материал.
+    ///
+    /// ACCESS-06: при «уменьшении прозрачности» кастомное стекло
+    /// заменяется плотной непрозрачной плашкой (системные компоненты
+    /// делают это сами, кастомные — нет).
     @ViewBuilder
     func glassPanel(cornerRadius: CGFloat = DS.radiusPanel,
                     tint: Color? = nil,
                     interactive: Bool = false) -> some View {
         if #available(tvOS 26, *) {
-            let glass: Glass = {
-                var base: Glass = .regular
-                if let tint = tint { base = base.tint(tint) }
-                return interactive ? base.interactive() : base
-            }()
-            self.glassEffect(glass, in: .rect(cornerRadius: cornerRadius))
+            @Environment(\.accessibilityReduceTransparency) var reduceTransparency
+            if reduceTransparency {
+                self.background(
+                    Color(white: 0.16),
+                    in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                )
+            } else {
+                let glass: Glass = {
+                    var base: Glass = .regular
+                    if let tint = tint { base = base.tint(tint) }
+                    return interactive ? base.interactive() : base
+                }()
+                self.glassEffect(glass, in: .rect(cornerRadius: cornerRadius))
+            }
         } else {
             self.background(
                 .ultraThickMaterial,

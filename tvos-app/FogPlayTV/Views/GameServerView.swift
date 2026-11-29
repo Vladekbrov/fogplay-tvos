@@ -190,6 +190,9 @@ struct GameServerView: View {
                 }
             }
             filterRow(title: "Свой аккаунт Steam", selection: controller.steamFilter) { filter in
+                // FOCUS-06: на холодном старте авто-плиток ещё нет — фокус
+                // должен встать на первый всегда существующий элемент.
+                .defaultFocus()
                 controller.setSteamFilter(filter)
                 controller.loadComputers(gameId: game.id)
                 controller.loadAutoCandidates(gameId: game.id)
