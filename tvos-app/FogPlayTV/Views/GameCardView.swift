@@ -15,9 +15,11 @@ struct GameCardView: View {
 
     /// Размер кружка-значка.
     private let badgeSize: CGFloat = 44
-    /// Высота блока названия: две строки, чтобы длинные имена не
-    /// обрезались, но ряды сетки оставались ровными.
-    private let nameHeight: CGFloat = 64
+    /// Высота блока названия: две строки `DS.cardTitle` (headline на tvOS
+    /// ≈ 38pt, line height ≈ 44pt). Блок обязан вместить обе строки: если
+    /// высоты не хватит, SwiftUI ужимает текст до одной строки и режет
+    /// название многоточием — именно это и происходило.
+    private let nameHeight: CGFloat = 92
 
     var body: some View {
         Button(action: action) {

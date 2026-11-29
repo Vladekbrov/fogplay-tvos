@@ -40,6 +40,10 @@ struct MainMenuView: View {
     @State private var tab: MainTab = .games
 
     var body: some View {
+        // ВАЖНО: `.frame(maxWidth: .infinity, maxHeight: .infinity)` — на самом
+        // VStack, а не на внутреннем Group. Иначе VStack становится выше
+        // экрана, ZStack центрирует его, и верх (пилюля вкладок) уезжает за
+        // верхний край экрана — пилюли не видно, а контент срезан сверху.
         ZStack {
             AppBackground()
 
@@ -61,8 +65,8 @@ struct MainMenuView: View {
                         ProfileTabView()
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onAppear {
             controller.refreshActiveSessions()

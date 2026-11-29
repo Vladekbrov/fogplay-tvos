@@ -39,7 +39,7 @@ final class CatalogNavigationUITests: XCTestCase {
                       "экран игры не открылся по тапу на карточку")
 
         // 5. На экране игры отрисован контент: секция быстрого выбора
-        //    (заголовок + три плитки авто-подбора).
+        //    (заголовок + карточки авто-подбора).
         let autoPick = app.staticTexts["Быстрый выбор"]
         if !autoPick.waitForExistence(timeout: 10) {
             print("UITEST-TREE-BEGIN")
@@ -49,8 +49,13 @@ final class CatalogNavigationUITests: XCTestCase {
         XCTAssertTrue(autoPick.exists,
                       "на экране игры нет секции <Быстрый выбор>")
 
-        // 6. Плитки авто-подбора на месте (лучшая цена / выбор геймеров / мощный).
-        XCTAssertTrue(app.staticTexts["Лучшая цена"].waitForExistence(timeout: 5),
-                      "на экране игры нет плитки <Лучшая цена>")
+        // 6. Карточки авто-подбора на месте (заголовки в верхнем регистре,
+        //    как на сайте: textAllCaps).
+        XCTAssertTrue(app.staticTexts["ЛУЧШАЯ ЦЕНА"].waitForExistence(timeout: 5),
+                      "на экране игры нет карточки <Лучшая цена>")
+
+        // 7. Настройки экрана: переключатель Steam (как на сайте).
+        XCTAssertTrue(app.staticTexts["Свой аккаунт Steam"].waitForExistence(timeout: 5),
+                      "на экране игры нет переключателя <Свой аккаунт Steam>")
     }
 }
