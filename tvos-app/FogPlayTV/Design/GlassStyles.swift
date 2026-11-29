@@ -14,7 +14,7 @@ extension View {
     /// Стеклянная панель (оверлей/меню/фильтры): tvOS 26 — настоящее
     /// Liquid Glass, иначе ультратолстый материал.
     @ViewBuilder
-    func glassPanel(cornerRadius: CGFloat = Design.radiusPanel,
+    func glassPanel(cornerRadius: CGFloat = DS.radiusPanel,
                     tint: Color? = nil,
                     interactive: Bool = false) -> some View {
         if #available(tvOS 26, *) {
@@ -35,28 +35,17 @@ extension View {
     /// Стеклянная «пилюля» (кнопки-действия, чипы фильтров).
     @ViewBuilder
     func glassPill(tint: Color? = nil, interactive: Bool = true) -> some View {
-        glassPanel(cornerRadius: Design.radiusPill, tint: tint, interactive: interactive)
-    }
-
-    /// Тонкое стекло для плашек поверх контента (бейджи на обложжке).
-    @ViewBuilder
-    func glassBadge() -> some View {
-        if #available(tvOS 26, *) {
-            self.glassEffect(.clear, in: .circle)
-        } else {
-            self.background(.ultraThinMaterial, in: Circle())
-        }
+        glassPanel(cornerRadius: DS.radiusPill, tint: tint, interactive: interactive)
     }
 }
 
 /// Группировка стеклянных элементов: GlassEffectContainer на tvOS 26,
-/// обычный контейнер — на старых системах (стекло не может сэмплировать
-/// другое стекло, поэтому группировка обязательна).
+/// обычный контейнер — на старых системах.
 struct GlassGroup<Content: View>: View {
     let spacing: CGFloat
     @ViewBuilder var content: Content
 
-    init(spacing: CGFloat = Design.gridSpacing, @ViewBuilder content: () -> Content) {
+    init(spacing: CGFloat = DS.gridSpacing, @ViewBuilder content: () -> Content) {
         self.spacing = spacing
         self.content = content()
     }
