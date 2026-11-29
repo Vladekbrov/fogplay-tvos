@@ -97,6 +97,29 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO
 
+      # Визуальная проверка: скриншот каталога из симулятора. Ловит ровно
+      # тот класс багов, о котором сообщал пользователь: вёрстка не видна,
+      # панель вкладок уехала за край, карточки срезаны.
+      - name: Screenshot the catalog with stub data
+        working-directory: tvos-app
+        run: |
+          set -e
+          APP=$(find "$RUNNER_TEMP/dd" -name 'FogPlayTV.app' -type d | head -1)
+          test -n "$APP"
+          echo "app: $APP"
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin); print([x['udid'] for r in d['devices'].values() for x in r if x['name'].startswith('Apple TV')][0])")
+          echo "udid: $UDID"
+          xcrun simctl boot "$UDID" 2>/dev/null || true
+          xcrun simctl install booted "$APP"
+          xcrun simctl launch booted ru.mts.fogplay.tvos -StubCatalog
+          sleep 12
+          xcrun simctl io booted screenshot smoke-catalog.png
+          echo "screenshot saved"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smoke-catalog-screenshot
+          path: tvos-app/smoke-catalog.png
+
       - uses: actions/upload-artifact@v4
         with:
           name: tvos-simulator-app
