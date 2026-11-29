@@ -40,7 +40,13 @@ final class CatalogNavigationUITests: XCTestCase {
 
         // 5. На экране игры есть секция авто-подбора.
         let autoPick = app.staticTexts["Автоподбор"]
-        XCTAssertTrue(autoPick.waitForExistence(timeout: 10),
+        if !autoPick.waitForExistence(timeout: 10) {
+            // Диагностика: что реально есть на экране игры.
+            print("UITEST-TREE-BEGIN")
+            print(app.debugDescription)
+            print("UITEST-TREE-END")
+        }
+        XCTAssertTrue(autoPick.exists,
                       "на экране игры нет секции <Автоподбор>")
     }
 }
