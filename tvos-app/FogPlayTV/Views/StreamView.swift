@@ -2,16 +2,16 @@ import SwiftUI
 import FogPlayCore
 
 /// Экран стрима: видео на весь экран, поверх — метрики (по включению) и
-/// меню по кнопке «Назад» на пульте.
+/// меню сессии по кнопке «Назад» на пульте.
 ///
 /// Ввод с геймпада/Siri Remote идёт мимо UI (`GameControllerInput` →
 /// data channel), здесь — только отображение. Диагностических кнопок и
 /// полей на экране намеренно нет: всё лишнее уехало в «Журнал».
 ///
 /// Оформление — по навыкам `tvos-design` и `liquid-glass`: типографика и
-/// геометрия из `Design`, стекло только у функциональных оверлеев поверх
-/// медиа, фокусное состояние кнопкам даёт система (FOCUS-01), а кнопка
-/// «Назад» всегда закрывает меню (REMOTE-02 — перехват в `RootView`).
+/// геометрия из `DS`, стекло только у функциональных оверлеев поверх медиа,
+/// фокусное состояние кнопкам даёт система (FOCUS-01), а кнопка «Назад»
+/// всегда закрывает меню (REMOTE-02 — перехват в `RootView.onExitCommand`).
 struct StreamView: View {
     @EnvironmentObject private var controller: SessionController
 
@@ -22,6 +22,10 @@ struct StreamView: View {
     /// кнопку (FOCUS-06) — иначе меню появляется без видимого фокуса и
     /// непонятно, куда жать.
     @FocusState private var focusedItem: MenuItem?
+
+    /// Ширина колонки подписей оверлея метрик: значения стоят в одну
+    /// колонку, а живым цифрам некуда дёргать строку влево-вправо.
+    private let labelColumn: CGFloat = 240
 
     private enum MenuItem: Hashable {
         case metrics
@@ -54,30 +58,33 @@ struct StreamView: View {
     /// Диагностика поверх видео: слева сверху, внутри безопасной зоны
     /// (DISTANCE-06). Панель — функциональный оверлей над медиа, поэтому ей
     /// положено стекло: на tvOS 26 прозрачный вариант `.clear` (навык
-    /// `liquid-glass`: clear — только над видео), на tvOS 17–25 — плотный
-    /// материал.
+    /// `liquid-glass`: clear — только над видео), иначе — плотный материал,
+    /// как в `GlassStyles.glassPanel`.
     private var metricsOverlay: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.gridSpacing / 2) {
             metricRow("Пинг", "\(controller.streamMetrics.ping) мс")
             metricRow("FPS", "\(controller.streamMetrics.fps)")
             metricRow("Дропы кадров", "\(controller.streamMetrics.frameDrops)")
-            metricRow("Разрешение", controller.streamMetrics.resolution.isEmpty
-                ? "—" : controller.streamMetrics.resolution)
+            metricRow(
+                "Разрешение",
+                controller.streamMetrics.resolution.isEmpty
+                    ? "—"
+                    : controller.streamMetrics.resolution
+            )
         }
-        .font(Design.body)
-        .padding(.horizontal, 28)
-        .padding(.vertical, 22)
-        .modifier(MediaGlass(cornerRadius: Design.radiusPanel, opaque: reduceTransparency))
-        .padding(.top, Design.safeInset)
-        .padding(.leading, Design.safeInset)
+        .font(DS.body)
+        .padding(DS.gridSpacing)
+        .modifier(MediaGlass(cornerRadius: DS.radiusPanel, opaque: reduceTransparency))
+        .padding(.top, DS.safeInset)
+        .padding(.leading, DS.safeInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func metricRow(_ title: String, _ value: String) -> some View {
-        HStack(spacing: 16) {
+        HStack(spacing: DS.gridSpacing) {
             Text(title)
                 .foregroundStyle(.secondary)
-                .frame(width: 190, alignment: .leading)
+                .frame(width: labelColumn, alignment: .leading)
             Text(value)
                 .bold()
                 .monospacedDigit()
@@ -94,12 +101,12 @@ struct StreamView: View {
             Color.black.opacity(0.6)
                 .ignoresSafeArea()
 
-            VStack(spacing: 32) {
+            VStack(spacing: DS.gridSpacing) {
                 Text("Сессия")
-                    .font(Design.screenTitle)
+                    .font(DS.screenTitle)
                     .bold()
 
-                VStack(spacing: 20) {
+                VStack(spacing: DS.gridSpacing) {
                     menuButton(
                         controller.metricsEnabled
                             ? "Метрики на экране: вкл"
@@ -130,18 +137,18 @@ struct StreamView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
-                    .font(Design.body)
+                    .font(DS.body)
                     .frame(maxWidth: .infinity)
                     .focused($focusedItem, equals: .exit)
                 }
-                .frame(width: 620)
+                .frame(width: 640)
 
                 Text("Закрыть — кнопка «Назад» на пульте")
-                    .font(Design.secondary)
+                    .font(DS.secondary)
                     .foregroundStyle(.secondary)
             }
-            .padding(48)
-            .glassPanel(cornerRadius: Design.radiusPanel)
+            .padding(DS.safeInset / 2)
+            .glassPanel(cornerRadius: DS.radiusPanel)
         }
     }
 
@@ -152,7 +159,7 @@ struct StreamView: View {
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
-        .font(Design.body)
+        .font(DS.body)
         .frame(maxWidth: .infinity)
         .focused($focusedItem, equals: item)
     }
@@ -163,8 +170,8 @@ struct StreamView: View {
 /// По навыку `liquid-glass` прозрачное стекло (`.clear`) уместно только над
 /// медиа, поэтому на tvOS 26 берём именно его плюс приглушение 35 % — кадр
 /// стрима бывает ярким, и цифры должны читаться (DISTANCE-02). На tvOS 17–25
-/// — плотный материал, как в `glassPanel`. При «уменьшении прозрачности»
-/// стекла нет вовсе: сплошная тёмная подложка.
+/// — плотный материал, как в `GlassStyles.glassPanel`. При «уменьшении
+/// прозрачности» стекла нет вовсе: сплошная тёмная подложка.
 private struct MediaGlass: ViewModifier {
     let cornerRadius: CGFloat
     /// Системная настройка «уменьшение прозрачности»: стекло не подходит,
