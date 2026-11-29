@@ -43,8 +43,8 @@ targets:
 
         # Без этих ключей в сгенерированном Info.plist не появляются
         # CFBundleShortVersionString/CFBundleVersion — их ждут установщики.
-        MARKETING_VERSION: "5.0"
-        CURRENT_PROJECT_VERSION: "20"
+        MARKETING_VERSION: "5.1"
+        CURRENT_PROJECT_VERSION: "21"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: 3
         SUPPORTED_PLATFORMS: appletvos
