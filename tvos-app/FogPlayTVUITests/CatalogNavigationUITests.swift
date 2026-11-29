@@ -6,6 +6,9 @@ import XCTest
 /// («не открывается карточка игры»). Приложение запускается с аргументом
 /// `-StubCatalog` — отладочная заглушка каталога без входа по SMS
 /// (`SessionController.installStubCatalogIfRequested()`).
+///
+/// На tvOS нет тач-событий: `XCUIElement.tap()` недоступен, выделение
+/// двигается кнопками пульта (`XCUIRemote`), а выбор — кнопкой Select.
 final class CatalogNavigationUITests: XCTestCase {
 
     func testGameCardOpensGameScreen() throws {
@@ -19,15 +22,23 @@ final class CatalogNavigationUITests: XCTestCase {
         XCTAssertTrue(firstCard.waitForExistence(timeout: 30),
                       "карточка каталога не появилась")
 
-        // 2. Тап по карточке.
-        firstCard.tap()
+        // 2. Фокус на первую карточку: с панели вкладок один <Вниз>
+        //    уводит выделение в сетку каталога.
+        if !firstCard.hasFocus {
+            XCUIRemote.shared.down.press(forDuration: 0.1)
+        }
+        XCTAssertTrue(firstCard.hasFocus,
+                      "фокус не встал на первую карточку каталога")
 
-        // 3. Экран игры открылся: заголовок навигации = имя игры.
+        // 3. Select на пульте = тап по выделенной карточке.
+        XCUIRemote.shared.select.press(forDuration: 0.1)
+
+        // 4. Экран игры открылся: заголовок навигации = имя игры.
         let gameScreen = app.navigationBars["Stub Game One"]
         XCTAssertTrue(gameScreen.waitForExistence(timeout: 15),
                       "экран игры не открылся по тапу на карточку")
 
-        // 4. На экране игры есть секция авто-подбора.
+        // 5. На экране игры есть секция авто-подбора.
         let autoPick = app.staticTexts["Автоподбор"]
         XCTAssertTrue(autoPick.waitForExistence(timeout: 10),
                       "на экране игры нет секции <Автоподбор>")
