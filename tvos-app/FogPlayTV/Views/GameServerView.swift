@@ -19,8 +19,6 @@ struct GameServerView: View {
 
     /// Сервер с пингом выше 100 мс: старт ждёт подтверждения.
     @State private var pendingStart: FogplayComputer?
-    /// Стартовый фокус на экране (FOCUS-06): первый чип фильтра Steam.
-    @FocusState private var defaultFocus: Bool?
 
     var body: some View {
         ScrollView {
@@ -62,10 +60,7 @@ struct GameServerView: View {
         } message: {
             Text("Пинг \(pendingStart?.bestPing ?? 0) мс — управление в игре может быть с задержкой. Рекомендуем серверы с пингом до 100 мс.")
         }
-        .onAppear {
-            reload()
-            defaultFocus = true
-        }
+        .onAppear { reload() }
     }
 
     // MARK: - Загрузка и старт
@@ -195,9 +190,8 @@ struct GameServerView: View {
                 }
             }
             filterRow(title: "Свой аккаунт Steam", selection: controller.steamFilter) { filter in
-                // FOCUS-06: на холодном старте авто-плиток ещё нет — фокус
-                // встаёт на первый чип этого ряда (tvOS-доступный паттерн).
-                .focused($defaultFocus, equals: true)
+                // FOCUS-06: фокус по умолчанию tvOS ставит на первый
+                // фокусируемый элемент экрана — этого достаточно.
                 controller.setSteamFilter(filter)
                 controller.loadComputers(gameId: game.id)
                 controller.loadAutoCandidates(gameId: game.id)
