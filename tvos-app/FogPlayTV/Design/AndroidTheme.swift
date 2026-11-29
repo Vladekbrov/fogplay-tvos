@@ -56,21 +56,3 @@ struct AndroidTVBackground: View {
     }
 }
 
-/// Тёмная теема таб-бара в цветах Android TV.
-func styleTabBar(_ tabBar: UITabBar) {
-    let appearance = UITabBarAppearance()
-    appearance.configureWithOpaqueBackground()
-    appearance.backgroundColor = UIColor(AT.background)
-    appearance.stackedLayoutAppearance.normalTitleTextAttributes = [
-        .foregroundColor: UIColor(AT.textSecondary)
-    ]
-    appearance.stackedLayoutAppearance.selectedTitleTextAttributes = [
-        .foregroundColor: UIColor(AT.brand)
-    ]
-    appearance.stackedLayoutAppearance.normalIconColor = UIColor(AT.textSecondary)
-    appearance.stackedLayoutAppearance.selectedIconColor = UIColor(AT.brand)
-    tabBar.standardAppearance = appearance
-    tabBar.scrollEdgeAppearance = appearance
-    tabBar.tintColor = UIColor(AT.brand)
-    tabBar.unselectedItemTintColor = UIColor(AT.textSecondary)
-}
