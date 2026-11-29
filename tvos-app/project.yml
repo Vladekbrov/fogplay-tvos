@@ -62,7 +62,7 @@ targets:
   # юнит-тестами ядра — открытие карточки игры, полноэкранную раскладку.
   # Запускаются job'ом <Simulator smoke (tvOS)> в CI.
   FogPlayTVUITests:
-    type: ui-testing-bundle
+    type: bundle.ui-testing
     platform: tvOS
     deploymentTarget: "17.0"
     sources:
