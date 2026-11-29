@@ -65,6 +65,11 @@ struct MainMenuView: View {
                         ProfileTabView()
                     }
                 }
+                // Заполнение и на VStack, и на Group: без него Group берёт
+                // свою идеальную высоту (контент вкладки выше экрана),
+                // VStack переполняется, ZStack центрирует его — и панель
+                // вкладок уезжает за верхний край экрана (y = -129).
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

@@ -45,6 +45,12 @@ final class CatalogNavigationUITests: XCTestCase {
         XCTAssertTrue(gameScreen.waitForExistence(timeout: 15),
                       "экран игры не открылся по тапу на карточку")
 
+        // Диагностика раскладки экрана игры: проверяем, что контент не
+        // срезан сверху и секции на месте.
+        print("UITEST-GAME-TREE-BEGIN")
+        print(app.debugDescription)
+        print("UITEST-GAME-TREE-END")
+
         // 5. На экране игры отрисован контент: секция быстрого выбора
         //    (заголовок + карточки авто-подбора).
         let autoPick = app.staticTexts["Быстрый выбор"]
