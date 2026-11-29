@@ -35,9 +35,18 @@ struct GamesTabView: View {
             .padding(.horizontal, DS.safeInset)
             .navigationTitle("Игры")
         }
-        .navigationDestination(item: $pickerGame) { game in
-            GameServerView(game: game)
-                .environmentObject(controller)
+        // Экран игры открывается шторкой: `.navigationDestination(item:)`,
+        // подвешенный к NavigationStack снаружи, на tvOS не срабатывает —
+        // тап по карточке не открывал экран (баг, воспроизводился в 4.2 и
+        // 5.1). Шторка — модальный механизм, он не зависит от стека
+        // навигации; закрывается кнопкой Menu/Back.
+        .sheet(item: $pickerGame) { game in
+            // Свой NavigationStack внутри шторки — иначе у экрана игры нет
+            // ни заголовка, ни кнопки <Обновить> (в шторке стека нет).
+            NavigationStack {
+                GameServerView(game: game)
+                    .environmentObject(controller)
+            }
         }
     }
 

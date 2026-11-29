@@ -41,6 +41,12 @@ struct RootView: View {
             }
         }
         .environmentObject(controller)
+        .onAppear {
+            // DEBUG: заглушка каталога для UI-тестов в симуляторе.
+            #if DEBUG
+            controller.installStubCatalogIfRequested()
+            #endif
+        }
         .onChange(of: scenePhase) { phase in
             if phase == .background {
                 controller.stopStream()
@@ -49,7 +55,12 @@ struct RootView: View {
         // Кнопка «Назад»/B на пульте: во время стрима открывает и закрывает
         // меню сессии и НЕ уводит приложение на главный экран.
         .onExitCommand {
-            controller.toggleStreamMenu()
+            // Меню сессии открываем только во время стрима: в каталоге
+            // кнопка Menu закрывает шторку экрана игры, и оба обработчика
+            // не должны срабатывать одновременно.
+            if controller.phase == .streaming || controller.phase == .connecting {
+                controller.toggleStreamMenu()
+            }
         }
     }
 }

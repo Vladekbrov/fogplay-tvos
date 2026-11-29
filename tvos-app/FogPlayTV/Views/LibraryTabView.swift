@@ -42,9 +42,13 @@ struct LibraryTabView: View {
             .navigationTitle("Библиотека")
             .onAppear { controller.loadLibrary() }
         }
-        .navigationDestination(item: $pickerGame) { game in
-            GameServerView(game: game)
-                .environmentObject(controller)
+        // Как и в каталоге: шторка вместо .navigationDestination(item:) —
+        // на tvOS внешний модификатор не открывал экран игры.
+        .sheet(item: $pickerGame) { game in
+            NavigationStack {
+                GameServerView(game: game)
+                    .environmentObject(controller)
+            }
         }
     }
 

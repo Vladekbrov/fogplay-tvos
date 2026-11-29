@@ -468,6 +468,29 @@ public func testLogServer() {
 
     // MARK: - Каталог
 
+    #if DEBUG
+    /// Каталог-заглушка для UI-тестов в симуляторе: приложение стартует
+    /// сразу в каталоге, без входа по SMS. Включается аргументом запуска
+    /// `-StubCatalog` (только в отладочной сборке, в релиз не попадает).
+    public func installStubCatalogIfRequested() {
+        guard ProcessInfo.processInfo.arguments.contains("-StubCatalog") else { return }
+        let stub: [FogplayGame] = [
+            FogplayGame(id: 9101, name: "Stub Game One", minPrice: 35,
+                        description: "Описание тестовой игры один.",
+                        images: [], metacriticScore: 80,
+                        gamepad: "1", savesOnline: "1"),
+            FogplayGame(id: 9102, name: "Stub Game Two", minPrice: 45,
+                        description: "Описание тестовой игры два.",
+                        images: [], metacriticScore: nil,
+                        gamepad: nil, savesOnline: nil)
+        ]
+        games = stub
+        libraryGames = stub
+        statusText = "Каталог-заглушка (UI-тест)"
+        phase = .catalog
+    }
+    #endif
+
     public func loadGames() {
         isBusy = true
         Task { @MainActor [weak self] in

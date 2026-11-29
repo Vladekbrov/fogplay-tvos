@@ -44,10 +44,10 @@ struct MainMenuView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Панель во всю ширину экрана (как системная панель вкладок tvOS),
+            // поэтому боковых отступов у неё нет — только небольшой зазор снизу.
             TopTabBar(selection: $tab)
-                .padding(.horizontal, DS.safeInset)
-                .padding(.top, 24)
-                .padding(.bottom, 12)
+                .padding(.bottom, 8)
 
             Group {
                 switch tab {
@@ -74,13 +74,14 @@ struct MainMenuView: View {
     }
 }
 
-/// Панель пунктов главного меню — сверху, как системная панель вкладок tvOS:
-/// подпись у каждого пункта, системный материал, подсветка выбранного.
+/// Панель пунктов главного меню — **во всю ширину экрана**, как системная
+/// панель вкладок tvOS: материал на всю ширину, пункты распределены по
+/// ширине, у каждого иконка и подпись, выбранный подсвечен.
 struct TopTabBar: View {
     @Binding var selection: MainTab
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             ForEach(MainTab.allCases, id: \.self) { tab in
                 Button {
                     selection = tab
@@ -92,19 +93,24 @@ struct TopTabBar: View {
                         Text(tab.title)
                             .font(DS.secondary)
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 12)
+                    .foregroundStyle(selection == tab ? .white : .secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20)
                     .background(
-                        selection == tab ? Color.white.opacity(0.22) : Color.clear,
+                        selection == tab ? Color.white.opacity(0.16) : Color.clear,
                         in: Capsule()
                     )
-                    .foregroundStyle(selection == tab ? .white : .secondary)
                     .accessibilityLabel(tab.title)
                 }
                 .buttonStyle(.card)
             }
         }
-        .padding(6)
-        .background(.ultraThickMaterial, in: Capsule())
+        .padding(.horizontal, 24)
+        .background(.ultraThickMaterial)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(.white.opacity(0.08))
+                .frame(height: 1)
+        }
     }
 }
