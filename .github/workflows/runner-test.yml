@@ -4,11 +4,23 @@ on:
   workflow_dispatch:
 
 jobs:
-  probe:
+  probe-intel:
+    name: probe macos-15-intel
     runs-on: macos-15-intel
     timeout-minutes: 5
     steps:
-      - run: |
-          echo "runner: $RUNNER_NAME"
-          sw_vers
-          xcodebuild -version
+      - run: echo "runner=$RUNNER_NAME"
+
+  probe-latest:
+    name: probe macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "runner=$RUNNER_NAME"
+
+  probe-15:
+    name: probe macos-15
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - run: echo "runner=$RUNNER_NAME"
