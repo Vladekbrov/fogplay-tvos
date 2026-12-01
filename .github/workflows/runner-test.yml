@@ -1,0 +1,14 @@
+name: runner-test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: macos-15-intel
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "runner: $RUNNER_NAME"
+          sw_vers
+          xcodebuild -version
