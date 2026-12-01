@@ -44,7 +44,10 @@ jobs:
 
   build-tvos-app:
     name: Build tvOS app
-    runs-on: macos-26
+    # Intel, а не arm64: arm64-раннеры GitHub заражены capacity (job'ы
+    # отменяются на этапе ожидания runner'а через 15 минут). Новое приложение
+    # не использует API из tvOS 26, поэтому любого Xcode с tvOS 17 SDK хватает.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
