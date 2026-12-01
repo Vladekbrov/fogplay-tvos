@@ -1,4 +1,5 @@
 import SwiftUI
+import FogPlayCore
 
 /// Экран игры — по структуре Android TV-клиента (`GameServersFragment`)
 /// и сценарию сайта: «Во вкладке „Все серверы“ или „Автоподбор“ выбери
@@ -34,20 +35,11 @@ struct GameScreen: View {
                 Button("Обновить") { Task { await store.loadGameData(gameId: game.id) } }
             }
         }
-        .alert("Пинг выше 100 мс", isPresented: Binding(
-            get: { pendingStart != nil },
-            set: { if !$0 { pendingStart = nil } }
-        )) {
+        .alert("Пинг выше 100 мс", isPresented: pingAlertBinding) {
             Button("Отмена", role: .cancel) { pendingStart = nil }
-            Button("Продолжить") {
-                if let computer = pendingStart {
-                    store.startStream(game, computer: computer,
-                                      steamAccount: store.steamFilter == .yes)
-                }
-                pendingStart = nil
-            }
+            Button("Продолжить") { confirmStart() }
         } message: {
-            Text("Пинг \(pendingStart?.bestPing ?? 0) мс — управление может быть с задержкой. Рекомендуем серверы с пингом до 100 мс.")
+            Text(pingAlertMessage)
         }
         .alert("Как играть в Steam?", isPresented: $showSteamHelp) {
             Button("Понятно", role: .cancel) {}
@@ -55,6 +47,28 @@ struct GameScreen: View {
             Text("Для игр, которым нужен Steam, войдите в свой аккаунт Steam на сервере перед запуском. Если своего аккаунта нет — включите «Свой аккаунт Steam», и приложение подберёт сервер, где вход уже выполнен.")
         }
         .task { await store.loadGameData(gameId: game.id) }
+    }
+
+    // MARK: - Подтверждение высокого пинга
+
+    /// Привязка алерта: открыт, пока выбран компьютер с высоким пингом.
+    private var pingAlertBinding: Binding<Bool> {
+        Binding(
+            get: { pendingStart != nil },
+            set: { if !$0 { pendingStart = nil } }
+        )
+    }
+
+    private var pingAlertMessage: String {
+        "Пинг \(pendingStart?.bestPing ?? 0) мс — управление может быть с задержкой. Рекомендуем серверы с пингом до 100 мс."
+    }
+
+    private func confirmStart() {
+        if let computer = pendingStart {
+            store.startStream(game, computer: computer,
+                              steamAccount: store.steamFilter == .yes)
+        }
+        pendingStart = nil
     }
 
     // MARK: - Заголовок

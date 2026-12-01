@@ -1,4 +1,5 @@
 import SwiftUI
+import FogPlayCore
 
 /// Экран авторизации: телефон → код из SMS.
 ///

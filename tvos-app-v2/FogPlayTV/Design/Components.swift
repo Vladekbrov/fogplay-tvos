@@ -1,4 +1,5 @@
 import SwiftUI
+import FogPlayCore
 
 /// Общие компоненты интерфейса — по мотивам сайта fogplay.mts.ru.
 ///
@@ -89,14 +90,26 @@ struct GenreChip: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(Theme.secondary)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
+        // Тернарник в .buttonStyle(...) не компилируется (тип не выводится),
+        // поэтому ветви через Group. Выбор виден и по стилю, и по цвету.
+        Group {
+            if isSelected {
+                Button(action: action) { label }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.accent)
+            } else {
+                Button(action: action) { label }
+                    .buttonStyle(.bordered)
+            }
         }
-        .buttonStyle(isSelected ? .borderedProminent : .bordered)
-        .tint(Theme.accent)
+        .accessibilityLabel(title)
+    }
+
+    private var label: some View {
+        Text(title)
+            .font(Theme.secondary)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
     }
 }
 
@@ -139,7 +152,7 @@ struct Badge: View {
 // MARK: - Состояние экрана (загрузка / ошибка / пусто)
 
 struct ScreenState: View {
-    enum Kind {
+    enum Kind: Equatable {
         case loading
         case error(String)
         case empty(String)

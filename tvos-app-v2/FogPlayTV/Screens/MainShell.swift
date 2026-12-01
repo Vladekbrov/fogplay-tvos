@@ -1,4 +1,5 @@
 import SwiftUI
+import FogPlayCore
 
 /// Оболочка приложения: вкладки «Игры» / «Серверы» / «Профиль» —
 /// как разделы сайта fogplay.mts.ru.

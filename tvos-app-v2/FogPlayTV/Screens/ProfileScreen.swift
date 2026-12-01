@@ -1,4 +1,5 @@
 import SwiftUI
+import FogPlayCore
 
 /// «Профиль»: номер телефона, версия сборки, выход и диагностика.
 struct ProfileScreen: View {

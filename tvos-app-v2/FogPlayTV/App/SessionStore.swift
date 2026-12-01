@@ -105,7 +105,7 @@ public final class SessionStore: ObservableObject, GamepadSender {
             #else
             return StubRTCClient()
             #endif
-        }()
+        }
     ) {
         self.auth = auth
         self.api = APIClient(
