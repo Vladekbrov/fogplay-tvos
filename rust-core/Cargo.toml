@@ -1,0 +1,22 @@
+[package]
+name = "fogplay-core"
+version = "1.0.0"
+edition = "2021"
+description = "FogPlay tvOS Rust core: models, JSON, API endpoints, session state machine"
+license = "MIT"
+
+# staticlib -> линкуется в Swift-приложение как libfogplay_core.a
+# cdylib/rlib -> для тестов и отладки на хосте
+[lib]
+name = "fogplay_core"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+# Никаких внешних зависимостей: сборка должна быть детерминированной
+# и не тянуть TLS/сеть в tvOS-таргет (транспорт остаётся на Swift/URLSession).
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
