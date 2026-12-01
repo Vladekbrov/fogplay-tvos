@@ -163,7 +163,7 @@ public final class SessionStore: ObservableObject, GamepadSender {
                     )
                 )
                 if let token = response.token, !token.isEmpty {
-                    auth.save(token: token)
+                    auth.token = token
                     phase = .catalog
                     await loadAll()
                 } else {
