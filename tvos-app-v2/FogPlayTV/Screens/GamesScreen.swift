@@ -45,7 +45,7 @@ struct GamesScreen: View {
                     GenreChip(title: "Все жанры", isSelected: store.genre == nil) {
                         store.setGenre(nil)
                     }
-                    ForEach(SessionStore.Genre.allCases) { genre in
+                    ForEach(SessionStore.Genre.allCases, id: \.self) { genre in
                         GenreChip(title: genre.rawValue, isSelected: store.genre == genre) {
                             store.setGenre(genre)
                         }
@@ -58,7 +58,7 @@ struct GamesScreen: View {
                 Text("Сортировать по:")
                     .font(Theme.secondary)
                     .foregroundStyle(Theme.textSecondary)
-                ForEach(SessionStore.Sort.allCases) { option in
+                ForEach(SessionStore.Sort.allCases, id: \.self) { option in
                     GenreChip(title: option.rawValue, isSelected: store.sort == option) {
                         store.sort = option
                     }

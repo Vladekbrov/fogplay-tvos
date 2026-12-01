@@ -543,4 +543,11 @@ public struct StreamMetrics: Equatable {
     public var resolution: String = ""
 
     public init() {}
+
+    public init(ping: Int, fps: Int, frameDrops: Int, resolution: String) {
+        self.ping = ping
+        self.fps = fps
+        self.frameDrops = frameDrops
+        self.resolution = resolution
+    }
 }
