@@ -1,37 +1,93 @@
 import SwiftUI
 import FogPlayCore
 
-/// «Профиль»: номер телефона, версия сборки, выход и диагностика.
+/// «Профиль» — по образцу `ProfileFragment` (`phone_profile_fragment.xml`)
+/// обычной версии: аватар и номер телефона, кнопки поддержки и выхода,
+/// далее ячейки меню (MTSCell): «Активные сессии», «Способы оплаты»,
+/// «Геймпад».
 struct ProfileScreen: View {
     @EnvironmentObject private var store: SessionStore
+
     @State private var showJournal = false
+    @State private var showSessions = false
+    @State private var note: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                SectionHeader(title: "Профиль")
+                TitleBar(title: "Профиль")
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(store.phoneNumber.isEmpty ? "номер не сохранён" : "+\(store.phoneNumber)")
-                        .font(Theme.cardTitle)
-                    Text("Версия \(Bundle.appVersion)")
-                        .font(Theme.secondary)
+                // Шапка: аватар, номер, поддержка, выход
+                HStack(spacing: 20) {
+                    Image(systemName: "person.crop.circle.fill")
+                        .font(.system(size: 48))
                         .foregroundStyle(Theme.textSecondary)
+                        .focusable(true)
+
+                    Text(store.phoneNumber.isEmpty ? "номер не сохранён" : "+\(store.phoneNumber)")
+                        .font(Theme.body)
+                        .foregroundStyle(Theme.textSecondary)
+                        .focusable(true)
+
+                    Spacer(minLength: 24)
+
+                    Button {
+                        showJournal = true
+                    } label: {
+                        Image(systemName: "wrench.and.screwdriver")
+                            .font(Theme.sectionTitle)
+                            .foregroundStyle(Theme.link)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Журнал")
+
+                    Button {
+                        store.logout()
+                    } label: {
+                        Image(systemName: "rectangle.portrait.and.arrow.right")
+                            .font(Theme.sectionTitle)
+                            .foregroundStyle(Theme.destructive)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Выход из аккаунта")
                 }
-                .focusable(true)
 
-                HStack(spacing: 24) {
-                    Button("Выйти из аккаунта") { store.logout() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.destructive)
+                // Ячейки меню — как MTSCell в обычной версии
+                VStack(alignment: .leading, spacing: 12) {
+                    ProfileCell(
+                        symbol: "clock.arrow.circlepath",
+                        title: "Активные сессии",
+                        subtitle: "Продолжи начатую игру"
+                    ) {
+                        showSessions = true
+                    }
 
-                    Button("Журнал") { showJournal = true }
-                        .buttonStyle(.bordered)
+                    ProfileCell(
+                        symbol: "creditcard",
+                        title: "Способы оплаты",
+                        subtitle: "Сменить карту для оплаты"
+                    ) {
+                        note = "Способы оплаты и привязка карты — на fogplay.mts.ru в разделе «Профиль»"
+                    }
+
+                    ProfileCell(
+                        symbol: "gamecontroller",
+                        title: "Геймпад",
+                        subtitle: "Настройка кнопок и осей"
+                    ) {
+                        note = "Геймпад и Siri Remote настраиваются автоматически"
+                    }
+
+                    ProfileCell(
+                        symbol: "info.circle",
+                        title: "О приложении",
+                        subtitle: "Версия \(Bundle.appVersion)"
+                    ) {}
                 }
 
                 if let url = store.logURL {
                     Text("Журнал диагностики: \(url)")
-                        .font(Theme.secondary)
+                        .font(Theme.badge)
                         .foregroundStyle(Theme.textSecondary)
                         .focusable(true)
                 }
@@ -41,15 +97,27 @@ struct ProfileScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("Профиль")
+        .alert("Настройки", isPresented: Binding(
+            get: { note != nil },
+            set: { if !$0 { note = nil } }
+        )) {
+            Button("Понятно", role: .cancel) { note = nil }
+        } message: {
+            Text(note ?? "")
+        }
         .sheet(isPresented: $showJournal) {
             JournalScreen()
                 .environmentObject(store)
         }
+        .sheet(isPresented: $showSessions) {
+            SessionsScreen()
+                .environmentObject(store)
+        }
+        .task { await store.refreshActiveSessions() }
     }
 }
 
-/// Журнал работы — читается прямо на телевизоре, если браузер не достаёт
-/// до Apple TV (другая подсеть, изоляция клиентов).
+/// Журнал работы — читается прямо на телевизоре.
 struct JournalScreen: View {
     @EnvironmentObject private var store: SessionStore
     @Environment(\.dismiss) private var dismiss
@@ -130,5 +198,55 @@ struct JournalScreen: View {
 
     private func reload() {
         entries = Array(AppLogger.shared.entries().suffix(visibleLimit).reversed())
+    }
+}
+
+/// Активные сессии — «Продолжить начатую игру» из профиля.
+struct SessionsScreen: View {
+    @EnvironmentObject private var store: SessionStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if store.activeSessions.isEmpty {
+                        ScreenState(kind: .empty("Активных сессий нет")) {
+                            Task { await store.refreshActiveSessions() }
+                        }
+                    } else {
+                        ForEach(store.activeSessions, id: \.hash) { session in
+                            HStack(spacing: 20) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("Сессия")
+                                        .font(Theme.cardTitle)
+                                        .foregroundStyle(Theme.textPrimary)
+                                    Text(session.computerName ?? "")
+                                        .font(Theme.badge)
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer(minLength: 16)
+                                ConnectButton(title: "Завершить") {
+                                    store.finishActiveSession(hash: session.hash)
+                                }
+                            }
+                            .padding(20)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Theme.cardServer,
+                                        in: RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous))
+                        }
+                    }
+                }
+                .padding(.horizontal, Theme.safeInset)
+                .padding(.vertical, 32)
+            }
+            .navigationTitle("Активные сессии")
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    Button("Назад") { dismiss() }
+                }
+            }
+        }
+        .task { await store.refreshActiveSessions() }
     }
 }

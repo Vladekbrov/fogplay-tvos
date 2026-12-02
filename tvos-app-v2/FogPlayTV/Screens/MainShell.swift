@@ -1,27 +1,28 @@
 import SwiftUI
-import FogPlayCore
 
-/// Оболочка приложения: вкладки «Игры» / «Серверы» / «Профиль» —
-/// как разделы сайта fogplay.mts.ru.
+/// Оболочка приложения — три вкладки нижней навигации обычной версии
+/// (`res/menu/bottom_navigation.xml`): «Игры» / «Я играл» / «Профиль».
 ///
-/// Панель вкладок сверху (нативный паттерн tvOS), выбор запоминается.
+/// Иконки — те же ресурсы, что в APK: `ic_play_size_24_style_fill`,
+/// `icon_gamepad`, `ic_profile_size_24_style_outline`. На tvOS панель
+/// вкладок сверху (нативный паттерн), выбор запоминается.
 enum MainTab: String, CaseIterable, Identifiable {
-    case games, servers, profile
+    case games, library, profile
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .games: return "Игры"
-        case .servers: return "Серверы"
+        case .library: return "Я играл"
         case .profile: return "Профиль"
         }
     }
 
     var icon: String {
         switch self {
-        case .games: return "gamecontroller"
-        case .servers: return "desktopcomputer"
+        case .games: return "gamecontroller.fill"
+        case .library: return "clock.arrow.circlepath"
         case .profile: return "person.crop.circle"
         }
     }
@@ -36,14 +37,14 @@ struct MainShell: View {
             tabBar
                 .padding(.horizontal, Theme.safeInset)
                 .padding(.top, 24)
-                .padding(.bottom, 12)
+                .padding(.bottom, 16)
 
             Group {
                 switch tab {
                 case .games:
                     GamesScreen()
-                case .servers:
-                    ServersScreen()
+                case .library:
+                    LibraryScreen()
                 case .profile:
                     ProfileScreen()
                 }
@@ -57,6 +58,7 @@ struct MainShell: View {
         }
     }
 
+    /// Активная вкладка красная (`control_active_tab_bar` #ff0032).
     private var tabBar: some View {
         HStack(spacing: 4) {
             ForEach(MainTab.allCases) { item in
@@ -74,7 +76,7 @@ struct MainShell: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
                     .background(
-                        tab == item ? Theme.accent.opacity(0.92) : Color.clear,
+                        tab == item ? Theme.accent : Color.clear,
                         in: Capsule()
                     )
                     .accessibilityLabel(item.title)

@@ -66,6 +66,8 @@ public final class SessionStore: ObservableObject, GamepadSender {
     @Published public private(set) var servers: [FogplayComputer] = []
     @Published public private(set) var autoCandidates: AutoCandidates?
     @Published public private(set) var activeSessions: [FogplaySession] = []
+    /// Игры, в которые уже играли — вкладка «Я играл» обычной версии.
+    @Published public private(set) var playedGames: [FogplayGame] = []
     @Published public private(set) var phoneNumber: String = ""
     @Published public private(set) var statusText: String = ""
     @Published public private(set) var errorText: String?
@@ -115,6 +117,37 @@ public final class SessionStore: ObservableObject, GamepadSender {
         self.rtcFactory = rtcFactory
         self.input = GameControllerInput(sender: nil)
         if auth.isAuthorized { phase = .catalog }
+        rebuildPlayed()
+    }
+
+    // MARK: - История игр («Я играл»)
+
+    /// Ключ хранения истории в UserDefaults — аналог SharedPreferences
+    /// в Android-версии.
+    private static let playedKey = "ru.mts.fogplay.playedGames"
+
+    /// Игра входила в историю?
+    public func isPlayed(_ game: FogplayGame) -> Bool {
+        playedIDs.contains(game.id)
+    }
+
+    private var playedIDs: [Int] {
+        UserDefaults.standard.array(forKey: Self.playedKey) as? [Int] ?? []
+    }
+
+    /// Пересобирает список «Я играл» из загруженного каталога.
+    private func rebuildPlayed() {
+        let ids = Set(playedIDs)
+        playedGames = games.filter { ids.contains($0.id) }
+    }
+
+    /// Добавляет игру в историю (вызывается при старте сессии).
+    private func markPlayed(_ game: FogplayGame) {
+        var ids = playedIDs
+        ids.removeAll { $0 == game.id }
+        ids.insert(game.id, at: 0)
+        UserDefaults.standard.set(Array(ids.prefix(100)), forKey: Self.playedKey)
+        rebuildPlayed()
     }
 
     // MARK: - Авторизация
@@ -206,6 +239,7 @@ public final class SessionStore: ObservableObject, GamepadSender {
                 page += 1
             }
             games = all
+            rebuildPlayed()
             statusText = all.isEmpty ? "Каталог пуст" : "Игр: \(all.count)"
             return all
         } catch {
@@ -299,6 +333,7 @@ public final class SessionStore: ObservableObject, GamepadSender {
 
     private func startOrder(game: FogplayGame, computerId: Int, tariffId: Int, steamAccount: Bool) {
         phase = .connecting
+        markPlayed(game)
         statusText = "Создаём заказ…"
         Task {
             do {

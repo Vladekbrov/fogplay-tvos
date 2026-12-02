@@ -1,24 +1,38 @@
 import SwiftUI
 import FogPlayCore
 
-/// Экран подключения: заказ создан, сервер выделяет машину.
+/// Экран подключения — по образцу `PreloaderFragment`
+/// (`fragment_preload.xml`) и `StreamPreloadFragment` обычной версии:
+/// круги-фон, прелоадер, спиннер и статус («Подключение» + фаза).
 ///
-/// Раньше этой фазы не было видно — пользователь видел старый каталог или
-/// чёрный экран. Теперь есть статус, индикатор и возможность отменить.
+/// В телефонной версии между выбором сервера и видео есть отдельная фаза —
+/// её и показываем, вместо чёрного экрана.
 struct ConnectingScreen: View {
     @EnvironmentObject private var store: SessionStore
 
     var body: some View {
         VStack(spacing: 28) {
-            ProgressView()
-                .scaleEffect(1.8)
+            ZStack {
+                Image(systemName: "circle.dashed")
+                    .font(.system(size: 240))
+                    .foregroundStyle(Theme.accent.opacity(0.22))
+                    .rotationEffect(.degrees(-12))
+                    .focusable(true)
+                Image(systemName: "circle.dashed")
+                    .font(.system(size: 170))
+                    .foregroundStyle(Theme.link.opacity(0.22))
+                    .rotationEffect(.degrees(24))
+                    .focusable(true)
+                ProgressView()
+                    .scaleEffect(2.4)
+            }
 
-            Text("Подключаемся к серверу")
-                .font(Theme.screenTitle)
-                .bold()
+            Text("Подключение")
+                .font(.system(size: 28, weight: .bold))
+                .foregroundStyle(Theme.textPrimary)
                 .focusable(true)
 
-            Text(store.statusText.isEmpty ? "Готовим сессию и устанавливаем связь…" : store.statusText)
+            Text(store.statusText.isEmpty ? "Подключаемся" : store.statusText)
                 .font(Theme.body)
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -33,8 +47,11 @@ struct ConnectingScreen: View {
     }
 }
 
-/// Экран стрима: видео на весь экран, поверх — метрики и меню сессии
-/// по кнопке «Назад» на пульте.
+/// Экран стрима: видео на весь экран, поверх — метрики («Информация о
+/// сети», как `StreamStatsFragment`) и меню сессии по кнопке «Назад».
+///
+/// Подсказка обычной версии: «Для настройки геймпада и качества
+/// изображения нажмите кнопку OK на пульте».
 struct StreamScreen: View {
     @EnvironmentObject private var store: SessionStore
     @FocusState private var focused: MenuItem?
@@ -58,11 +75,14 @@ struct StreamScreen: View {
         }
     }
 
-    // MARK: - Метрики
+    // MARK: - Метрики («Информация о сети»)
 
     private var metrics: some View {
         VStack(alignment: .leading, spacing: 14) {
-            row("Пинг", store.streamMetrics.ping > 0 ? "\(store.streamMetrics.ping) мс" : "—")
+            Text("Информация о сети")
+                .font(Theme.cardTitle)
+                .foregroundStyle(Theme.textPrimary)
+            row("PING", store.streamMetrics.ping > 0 ? "\(store.streamMetrics.ping) MS" : "—")
             row("FPS", "\(store.streamMetrics.fps)")
             row("Дропы кадров", "\(store.streamMetrics.frameDrops)")
             row("Разрешение",
@@ -80,9 +100,10 @@ struct StreamScreen: View {
         HStack(spacing: 28) {
             Text(title)
                 .foregroundStyle(Theme.textSecondary)
-                .frame(width: 240, alignment: .leading)
+                .frame(width: 200, alignment: .leading)
             Text(value)
                 .bold()
+                .foregroundStyle(Theme.textPrimary)
                 .monospacedDigit()
         }
     }
@@ -94,10 +115,17 @@ struct StreamScreen: View {
             Color.black.opacity(0.6)
                 .ignoresSafeArea()
 
-            VStack(spacing: 28) {
+            VStack(spacing: 24) {
                 Text("Сессия")
-                    .font(Theme.screenTitle)
-                    .bold()
+                    .font(.system(size: 34, weight: .bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .focusable(true)
+
+                Text("Для настройки геймпада и качества изображения нажмите кнопку OK на пульте")
+                    .font(Theme.secondary)
+                    .foregroundStyle(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 640)
                     .focusable(true)
 
                 VStack(spacing: 20) {

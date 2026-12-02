@@ -1,82 +1,202 @@
 import SwiftUI
 import FogPlayCore
 
-/// Экран авторизации: телефон → код из SMS.
+/// Экран авторизации — по образцу `PhoneFogplayAuthFragment`
+/// (`fragment_mts_auth.xml`) из обычной версии клиента.
 ///
-/// Сценарий взят с сайта: «авторизуйся по номеру телефона, привяжи карту и
-/// оплати первый час». На tvOS ввод идёт с пульта, поэтому стартовый фокус
-/// всегда на поле ввода (FOCUS-06).
+/// Три состояния, как в APK:
+/// 1. `startContainer` — логотип МТС, «FOG PLAY» капсом, «Платформа
+///    туманного гейминга», большая кнопка «Войти»;
+/// 2. `phoneInputContainer` — «Введите номер телефона любого оператора»,
+///    поле с подсказкой «+7», кнопка «Далее», текст соглашения;
+/// 3. `otpInputContainer` — «Введите код из SMS», номер, код из 4 цифр,
+///    «Отправить код повторно», «Войти с другим номером».
+///
+/// Плюс четвёртое — загрузка (`loadingNotice`): круги, прелоадер, спиннер.
 struct AuthScreen: View {
     @EnvironmentObject private var store: SessionStore
 
     @State private var phone = "79"
     @State private var code = ""
+    @State private var step: Step = .start
     @FocusState private var focused: Field?
 
     private enum Field { case phone, code }
 
-    private var isOTP: Bool {
-        if case .otp = store.phase { return true }
-        return false
+    /// Какой из контейнеров показывать (в APK это visibility-переключение).
+    private enum Step: Equatable {
+        case start, phone, otp
+    }
+
+    /// Пока приложение ждёт ответа сервера, показываем прелоадер — как
+    /// `loadingNotice` в APK.
+    private var effectiveStep: Step {
+        if case .otp = store.phase { return .otp }
+        return step
     }
 
     var body: some View {
-        VStack(spacing: 32) {
-            VStack(spacing: 12) {
-                Text("FogPlay")
-                    .font(Theme.screenTitle)
-                    .bold()
-                    .focusable(true)
-                Text(isOTP ? "Введите код из SMS" : "Войдите по номеру МТС")
-                    .font(Theme.body)
-                    .foregroundStyle(Theme.textSecondary)
-                    .focusable(true)
-            }
-
-            if isOTP {
-                SecureField("Код из SMS", text: $code)
-                    .focused($focused, equals: .code)
-                    .frame(width: 640, height: 64)
-                    .submitLabel(.continue)
-                    .onSubmit { store.submitOTP(code) }
-
-                HStack(spacing: 24) {
-                    Button("Подтвердить") { store.submitOTP(code) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.accent)
-                        .disabled(store.isBusy)
-                    Button("Другой номер") { store.backToPhone() }
-                        .buttonStyle(.bordered)
-                        .disabled(store.isBusy)
-                }
+        ZStack {
+            if store.isBusy {
+                loading
             } else {
-                TextField("Номер телефона", text: $phone)
-                    .focused($focused, equals: .phone)
-                    .textContentType(.telephoneNumber)
-                    .frame(width: 640, height: 64)
-                    .submitLabel(.continue)
-                    .onSubmit { store.submitPhone(phone) }
-
-                Button("Получить код") { store.submitPhone(phone) }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.accent)
-                    .disabled(store.isBusy)
-
-                Text("Плати только за faktichски отыгранные минуты — от 35 ₽/час")
-                    .font(Theme.secondary)
-                    .foregroundStyle(Theme.textSecondary)
-                    .focusable(true)
-            }
-
-            if let error = store.errorText, !error.isEmpty {
-                ScreenState(kind: .error(error)) {
-                    isOTP ? store.submitOTP(code) : store.submitPhone(phone)
+                switch effectiveStep {
+                case .start: startScreen
+                case .phone: phoneScreen
+                case .otp: otpScreen
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(Theme.safeInset)
-        .onAppear { focused = isOTP ? .code : .phone }
-        .onChange(of: store.phase) { _ in focused = isOTP ? .code : .phone }
+        .onAppear { focused = effectiveStep == .otp ? .code : .phone }
+        .onChange(of: store.phase) { _ in focused = effectiveStep == .otp ? .code : .phone }
+    }
+
+    // MARK: - 1. Старт (startContainer)
+
+    private var startScreen: some View {
+        VStack(spacing: 24) {
+            Spacer()
+            Image(systemName: "circle.hexagongrid.fill")
+                .font(.system(size: 92))
+                .foregroundStyle(Theme.accent)
+                .focusable(true)
+
+            Text("FOG PLAY")
+                .font(.system(size: 52, weight: .bold, design: .default))
+                .tracking(2)
+                .foregroundStyle(Theme.textPrimary)
+                .focusable(true)
+
+            Text("Платформа туманного гейминга")
+                .font(Theme.body)
+                .foregroundStyle(Theme.textPrimary)
+                .focusable(true)
+
+            ConnectButton(title: "Войти") {
+                // В APK кнопка стартового экрана только открывает поле
+                // ввода номера — запрос уходит с «Далее».
+                step = .phone
+            }
+            .padding(.top, 32)
+            Spacer()
+        }
+    }
+
+    // MARK: - 2. Телефон (phoneInputContainer)
+
+    private var phoneScreen: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Text("Введите номер телефона любого оператора")
+                .font(Theme.body)
+                .foregroundStyle(Theme.textPrimary)
+                .focusable(true)
+
+            TextField("+7", text: $phone)
+                .focused($focused, equals: .phone)
+                .textContentType(.telephoneNumber)
+                .font(Theme.sectionTitle)
+                .frame(width: 640, height: 68)
+                .submitLabel(.continue)
+                .onSubmit { store.submitPhone(phone) }
+
+            ConnectButton(title: "Далее") {
+                store.submitPhone(phone)
+            }
+            .disabled(phone.count < 11)
+
+            if let error = store.errorText, !error.isEmpty {
+                ScreenState(kind: .error(error)) {
+                    store.submitPhone(phone)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Spacer()
+
+            Text("Нажимая «Далее», Вы принимаете Пользовательское соглашение и даёте согласие на обработку персональных данных")
+                .font(Theme.badge)
+                .foregroundStyle(Theme.textSecondary)
+                .frame(maxWidth: 720, alignment: .leading)
+                .focusable(true)
+        }
+    }
+
+    // MARK: - 3. Код из SMS (otpInputContainer)
+
+    private var otpScreen: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Text("Введите код из SMS")
+                .font(Theme.body)
+                .foregroundStyle(Theme.textPrimary)
+                .focusable(true)
+
+            if case .otp(let sentTo) = store.phase {
+                Text("Отправлено на \(sentTo)")
+                    .font(Theme.secondary)
+                    .foregroundStyle(Theme.textSecondary)
+                    .focusable(true)
+            }
+
+            SecureField("Код из SMS", text: $code)
+                .focused($focused, equals: .code)
+                .font(Theme.screenTitle)
+                .tracking(8)
+                .frame(width: 420, height: 72)
+                .submitLabel(.continue)
+                .onSubmit { store.submitOTP(code) }
+
+            HStack(spacing: 24) {
+                ConnectButton(title: "Подтвердить") {
+                    store.submitOTP(code)
+                }
+                .disabled(store.isBusy)
+
+                Button("Отправить код повторно") {
+                    store.submitPhone(phone)
+                }
+                .buttonStyle(.bordered)
+
+                Button("Войти с другим номером") {
+                    store.backToPhone()
+                    step = .phone
+                }
+                .buttonStyle(.bordered)
+            }
+
+            if let error = store.errorText, !error.isEmpty {
+                ScreenState(kind: .error(error)) {
+                    store.submitOTP(code)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    // MARK: - 4. Загрузка (loadingNotice: круги + прелоадер + спиннер)
+
+    private var loading: some View {
+        VStack(spacing: 28) {
+            ZStack {
+                Image(systemName: "circle.dashed")
+                    .font(.system(size: 220))
+                    .foregroundStyle(Theme.accent.opacity(0.25))
+                    .rotationEffect(.degrees(-12))
+                    .focusable(true)
+                Image(systemName: "circle.dashed")
+                    .font(.system(size: 160))
+                    .foregroundStyle(Theme.link.opacity(0.25))
+                    .rotationEffect(.degrees(24))
+                    .focusable(true)
+                ProgressView()
+                    .scaleEffect(2.2)
+            }
+            Text(store.statusText.isEmpty ? "Входим…" : store.statusText)
+                .font(Theme.body)
+                .foregroundStyle(Theme.textSecondary)
+                .focusable(true)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
