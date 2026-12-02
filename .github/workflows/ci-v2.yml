@@ -19,7 +19,7 @@ on:
 jobs:
   core-tests-macos:
     name: swift test (macOS)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Run core tests
