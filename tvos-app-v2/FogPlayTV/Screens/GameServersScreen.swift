@@ -33,7 +33,9 @@ struct GameServersScreen: View {
                 autoPick
 
                 SectionHeader(title: "Настройки")
-                SteamControls(isOn: $steamOn) {
+                // Проекция $steamOn невозможна для вычисляемого свойства —
+                // передаём само значение Binding.
+                SteamControls(isOn: steamOn) {
                     showSteamHelp = true
                 }
 
