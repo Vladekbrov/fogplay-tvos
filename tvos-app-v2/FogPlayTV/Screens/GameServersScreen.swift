@@ -1,49 +1,65 @@
 import SwiftUI
 import FogPlayCore
 
-/// Экран выбора сервера для игры — по образцу обычной версии:
-/// `PhoneComputersFragment` (`fragment_servers.xml`) и TV-режим этого же
-/// фрагмента (`fragment_game_servers.xml` + `game_servers_item__*`).
+/// Экран выбора сервера — по образцу ОБЫЧНОЙ версии:
+/// `PhoneComputersFragment` + `phone_computers_activity.xml`.
 ///
-/// Состав, как в APK:
-/// 1. Заголовок с названием игры и логотипом (fragment_title_view);
-/// 2. «Автоподбор сервера» — горизонтальный ряд плиток: Лучшая цена /
-///    Выбор геймеров / Мощный (game_servers_item__autoservers_card);
-/// 3. Переключатель «Свой аккаунт Steam» + «Как играть в Steam?»
-///    (game_servers_item__controls);
-/// 4. «Все сервера» — карточки серверов: название капсом, теги, PING,
-///    GPU/CPU, цена (game_servers_item__server);
-/// 5. Подтверждение при пинге выше 100 мс.
+/// Состав, как в телефонном клиенте:
+/// 1. Панель: «Назад» слева, «Обновить» справа;
+/// 2. Заголовок «Где играем?» (32sp) + название игры;
+/// 3. Вкладки `TabsView` — «Автоподбор сервера» / «Все сервера» — и кнопка
+///    «Фильтры»;
+/// 4. Сортировка «Сначала с лучшим соединением»;
+/// 5. Плитки автоподбора (`card_computer_auto_phone`): иконка сервера,
+///    название капсом, описание, цена;
+/// 6. Карточки серверов (`computers_list_item`): иконка, название, PING,
+///    GPU/CPU, теги, цена.
+///
+/// Адаптация под tvOS: переключатель «Свой аккаунт Steam» из фильтра
+/// каталога (`fragment_games_filter`) вынесен на этот экран — он нужен
+/// именно здесь, перед подключением.
 struct GameServersScreen: View {
     @EnvironmentObject private var store: SessionStore
+    @Environment(\.dismiss) private var dismiss
 
     let game: FogplayGame
+    @State private var tab = 0
     @State private var pendingStart: FogplayComputer?
     @State private var showSteamHelp = false
 
+    private let tabs = ["Автоподбор сервера", "Все сервера"]
+
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 28) {
-                TitleBar(title: game.name)
-
-                SectionHeader(
-                    title: "Автоподбор сервера",
-                    subtitle: "Приложение само выберет сервер под ваш вариант"
+            LazyVStack(alignment: .leading, spacing: 24) {
+                PhoneNavBar(
+                    title: "Где играем?",
+                    subtitle: game.name,
+                    backAction: { dismiss() },
+                    refreshAction: { Task { await store.loadGameData(gameId: game.id) } }
                 )
-                autoPick
 
-                SectionHeader(title: "Настройки")
-                // Проекция $steamOn невозможна для вычисляемого свойства —
-                // передаём само значение Binding.
-                SteamControls(isOn: steamOn) {
+                PhoneTabs(tabs: tabs, selected: $tab) {
                     showSteamHelp = true
                 }
 
-                SectionHeader(
-                    title: "Все сервера: \(store.servers.count)",
-                    subtitle: "PING показан справа — до 100 мс управление комфортное"
-                )
-                servers
+                HStack(spacing: 12) {
+                    Text("Сначала с лучшим соединением")
+                        .font(Theme.secondary)
+                        .foregroundStyle(Theme.textSecondary)
+                        .focusable(true)
+                    Image(systemName: "chevron.down")
+                        .font(Theme.badge)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+
+                if tab == 0 {
+                    autoPick
+                } else {
+                    servers
+                }
+
+                steamRow
             }
             .padding(.horizontal, Theme.safeInset)
             .padding(.vertical, 32)
@@ -63,7 +79,7 @@ struct GameServersScreen: View {
         .task { await store.loadGameData(gameId: game.id) }
     }
 
-    // MARK: - Переключатель Steam
+    // MARK: - Переключатель Steam (из фильтра каталога обычной версии)
 
     private var steamOn: Binding<Bool> {
         Binding(
@@ -72,33 +88,49 @@ struct GameServersScreen: View {
         )
     }
 
+    private var steamRow: some View {
+        HStack(spacing: 24) {
+            SteamControls(isOn: steamOn) {
+                showSteamHelp = true
+            }
+            Spacer(minLength: 16)
+        }
+    }
+
     // MARK: - Автоподбор
 
+    @ViewBuilder
     private var autoPick: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            AutoPickCard(
-                title: "Лучшая цена",
-                subtitle: "Сервер по минимальной цене за час",
-                symbol: "tag.fill",
-                price: price(store.autoCandidates?.minPrice.first)
-            ) {
-                start(store.autoCandidates?.minPrice.first)
+        if store.autoCandidates == nil {
+            ScreenState(kind: store.isBusy ? .loading : .empty("Ничего не найдено")) {
+                Task { await store.loadGameData(gameId: game.id) }
             }
-            AutoPickCard(
-                title: "Выбор геймеров",
-                subtitle: "Баланс между ценой и характеристиками",
-                symbol: "person.3.fill",
-                price: price(store.autoCandidates?.optimum.first)
-            ) {
-                start(store.autoCandidates?.optimum.first)
-            }
-            AutoPickCard(
-                title: "Мощный",
-                subtitle: "Максимальная производительность",
-                symbol: "cpu",
-                price: price(store.autoCandidates?.maxPower.first)
-            ) {
-                start(store.autoCandidates?.maxPower.first)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                AutoPickCard(
+                    title: "Лучшая цена",
+                    subtitle: "Сервер по минимальной цене за час",
+                    symbol: "tag.fill",
+                    price: price(store.autoCandidates?.minPrice.first)
+                ) {
+                    start(store.autoCandidates?.minPrice.first)
+                }
+                AutoPickCard(
+                    title: "Оптимальный",
+                    subtitle: "Баланс между ценой и характеристиками",
+                    symbol: "person.3.fill",
+                    price: price(store.autoCandidates?.optimum.first)
+                ) {
+                    start(store.autoCandidates?.optimum.first)
+                }
+                AutoPickCard(
+                    title: "Мощный",
+                    subtitle: "Максимальная производительность",
+                    symbol: "cpu",
+                    price: price(store.autoCandidates?.maxPower.first)
+                ) {
+                    start(store.autoCandidates?.maxPower.first)
+                }
             }
         }
     }
@@ -118,11 +150,11 @@ struct GameServersScreen: View {
     @ViewBuilder
     private var servers: some View {
         if store.servers.isEmpty {
-            ScreenState(kind: store.isBusy ? .loading : .empty("Серверы не найдены")) {
+            ScreenState(kind: store.isBusy ? .loading : .empty("Ничего не найдено")) {
                 Task { await store.loadGameData(gameId: game.id) }
             }
         } else {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 ForEach(store.servers) { server in
                     ServerCard(server: server) {
                         if let ping = server.bestPing, ping > 100 {

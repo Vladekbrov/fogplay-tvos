@@ -264,7 +264,9 @@ public final class SessionStore: ObservableObject, GamepadSender {
         }
     }
 
-    /// Фильтрованный каталог: жанр + сортировка (как на сайте).
+    /// Фильтрованный каталог — фильтры обычной версии
+    /// (`fragment_games_filter.xml`): «Поддержка сейвов» и «Свой аккаунт
+    /// Steam», плюс сортировка.
     public var visibleGames: [FogplayGame] {
         var result = games
         if let genre {
@@ -275,6 +277,12 @@ public final class SessionStore: ObservableObject, GamepadSender {
                 $0.name.lowercased().contains(needle)
                     || ($0.description ?? "").lowercased().contains(needle)
             }
+        }
+        // «Поддержка сейвов» — переключатель фильтра каталога.
+        switch savesFilter {
+        case .any: break
+        case .yes: result = result.filter { $0.savesOnline == "1" }
+        case .no: result = result.filter { $0.savesOnline != "1" }
         }
         switch sort {
         case .popular: break

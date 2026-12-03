@@ -2,10 +2,12 @@ import SwiftUI
 import FogPlayCore
 
 /// «Игры» — каталог обычной версии (`PhoneGamesFragment` +
-/// `fragment_games.xml`): верхняя панель с логотипом, поиск, жанровые
-/// чипы и сетка карточек (`games_list_item`): обложка, цена «от N ₽/час»,
-/// название. Экран поиска (`fragment_games_search`) сводится к полю над
-/// сеткой — на tvOS отдельная клавиатура не нужна.
+/// `fragment_games.xml`): верхняя панель с логотипом, поиск и сетка
+/// карточек (`games_list_item`): обложка, цена «от N ₽/час», название.
+///
+/// Фильтр — как `fragment_games_filter.xml` обычной версии: «Поддержка
+/// сейвов» и «Свой аккаунт Steam» (в APK это переключатели + цена «от/до»;
+/// на tvOS ценовой диапазон заменён переключателями, их хватает).
 struct GamesScreen: View {
     @EnvironmentObject private var store: SessionStore
 
@@ -70,19 +72,48 @@ struct GamesScreen: View {
             )
             .frame(width: 640)
 
-            // Жанры — чипы, как фильтры сайта и таксономии в APK.
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    GenreChip(title: "Все жанры", isSelected: store.genre == nil) {
-                        store.setGenre(nil)
-                    }
-                    ForEach(SessionStore.Genre.allCases, id: \.self) { genre in
-                        GenreChip(title: genre.rawValue, isSelected: store.genre == genre) {
-                            store.setGenre(genre)
+            // Фильтры каталога обычной версии: сейвы и свой Steam.
+            HStack(spacing: 32) {
+                filterRow(
+                    title: "Поддержка сейвов",
+                    selection: Binding(
+                        get: { store.savesFilter },
+                        set: { store.setSavesFilter($0) }
+                    )
+                )
+                filterRow(
+                    title: "Свой аккаунт Steam",
+                    selection: Binding(
+                        get: { store.steamFilter },
+                        set: { store.setSteamFilter($0) }
+                    )
+                )
+            }
+        }
+    }
+
+    /// Строка фильтра: подпись + сегменты «Все / Да / Нет».
+    private func filterRow(title: String, selection: Binding<SessionStore.ComputerFilter>) -> some View {
+        HStack(spacing: 16) {
+            Text(title)
+                .font(Theme.secondary)
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: 260, alignment: .leading)
+            HStack(spacing: 12) {
+                ForEach(SessionStore.ComputerFilter.allCases, id: \.self) { filter in
+                    // Тернарник в .buttonStyle(...) не компилируется —
+                    // ветви через Group.
+                    Group {
+                        if selection.wrappedValue == filter {
+                            Button(filter.label) { selection.wrappedValue = filter }
+                                .buttonStyle(.borderedProminent)
+                                .tint(Theme.accent)
+                        } else {
+                            Button(filter.label) { selection.wrappedValue = filter }
+                                .buttonStyle(.bordered)
                         }
                     }
                 }
-                .padding(.vertical, 4)
             }
         }
     }
@@ -92,7 +123,7 @@ struct GamesScreen: View {
     @ViewBuilder
     private var content: some View {
         if games.isEmpty {
-            ScreenState(kind: store.isBusy ? .loading : .empty("По заданным параметрам ничего не найдено")) {
+            ScreenState(kind: store.isBusy ? .loading : .empty("Ничего не найдено")) {
                 Task { await store.loadGames() }
             }
         } else {
@@ -105,34 +136,5 @@ struct GamesScreen: View {
             }
             .padding(.bottom, 140)
         }
-    }
-}
-
-/// Жанровой чип: выбранный — красная заливка (акцент МТС), иначе контур.
-/// Тернарник в `.buttonStyle(...)` не компилируется — ветви через Group.
-struct GenreChip: View {
-    let title: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Group {
-            if isSelected {
-                Button(action: action) { label }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.accent)
-            } else {
-                Button(action: action) { label }
-                    .buttonStyle(.bordered)
-            }
-        }
-        .accessibilityLabel(title)
-    }
-
-    private var label: some View {
-        Text(title)
-            .font(Theme.secondary)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
     }
 }

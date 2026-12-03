@@ -149,8 +149,11 @@ struct GameCard: View {
     }
 }
 
-// MARK: - Плитка автоподбора (game_servers_item__autoservers_card.xml)
+// MARK: - Плитка автоподбора (card_computer_auto_phone.xml)
 
+/// Карточка автоподбора из обычной версии: карточка 126dp на `@color/dark`
+/// со скруглением 12dp, иконка сервера 60dp, название капсом (16sp),
+/// описание (14sp) и цена (16sp, жирная, внизу).
 struct AutoPickCard: View {
     let title: String
     let subtitle: String
@@ -160,11 +163,11 @@ struct AutoPickCard: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 20) {
+            HStack(alignment: .top, spacing: 16) {
                 Image(systemName: symbol)
                     .font(Theme.sectionTitle)
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 56, height: 56)
+                    .foregroundStyle(Theme.link)
+                    .frame(width: 60, height: 60)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title)
@@ -173,9 +176,9 @@ struct AutoPickCard: View {
                         .foregroundStyle(Theme.textPrimary)
                     Text(subtitle)
                         .font(Theme.badge)
-                        .foregroundStyle(Theme.textSecondary)
+                        .foregroundStyle(Theme.textPrimary)
                         .lineLimit(2)
-                        .frame(height: 32, alignment: .topLeading)
+                        .frame(minHeight: 34, alignment: .topLeading)
                 }
 
                 Spacer(minLength: 20)
@@ -192,10 +195,10 @@ struct AutoPickCard: View {
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
-            .padding(20)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 96)
-            .background(Theme.cardServer, in: RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous))
         }
         .buttonStyle(.card)
         .disabled(price == nil)
@@ -203,40 +206,40 @@ struct AutoPickCard: View {
     }
 }
 
-// MARK: - Карточка сервера (game_servers_item__server.xml)
+// MARK: - Карточка сервера (computers_list_item.xml)
 
+/// Карточка сервера из обычной версии: 256dp, `rounded_26dp_rectangle`
+/// (@color/dark, радиус 26dp), иконка сервера + название (17sp), блок PING
+/// справа, строки GPU/CPU (14sp), теги-чипы и цена (20sp) внизу.
 struct ServerCard: View {
     let server: FogplayComputer
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 16) {
+                    Image(systemName: "desktopcomputer")
+                        .font(Theme.sectionTitle)
+                        .foregroundStyle(Theme.link)
+                        .frame(width: 40, height: 40)
+
                     Text(server.name)
                         .font(Theme.cardTitle)
-                        .textCase(.uppercase)
                         .foregroundStyle(Theme.textPrimary)
-                    Spacer(minLength: 16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
                     VStack(alignment: .trailing, spacing: 2) {
                         Text("PING")
                             .font(Theme.badge)
+                            .fontWeight(.bold)
                             .foregroundStyle(Theme.label)
-                        Text(server.bestPing.map { "\($0) MS" } ?? "—")
+                        Text(server.bestPing.map { "\($0) мс" } ?? "—")
                             .font(Theme.secondary)
-                            .bold()
+                            .fontWeight(.bold)
                             .foregroundStyle(pingColor)
                             .monospacedDigit()
                     }
-                }
-
-                // Теги: Steam / Сейвы в облаке МТС / Требуется вход в Steam
-                HStack(spacing: 8) {
-                    if server.needSteamAccount {
-                        Tag(text: "Steam", color: Theme.chipSteam)
-                    }
-                    Badge(text: "Сейвы в облаке МТС", color: Theme.chipGreen)
-                    Badge(text: "Требуется вход в Steam", color: Theme.chipDark)
                 }
 
                 HStack(spacing: 24) {
@@ -244,10 +247,17 @@ struct ServerCard: View {
                     spec(title: "CPU:", value: server.cpu ?? "—")
                 }
 
+                // Теги: Другие лаунчеры / Сейвы в облаке МТС / Требуется вход в Steam
+                HStack(spacing: 8) {
+                    Tag(text: "Другие лаунчеры", color: Theme.chipBlue)
+                    Tag(text: "Сейвы в облаке МТС", color: Theme.chipGreen)
+                    Tag(text: "Требуется вход в Steam", color: Theme.chipDark)
+                }
+
                 HStack(alignment: .bottom, spacing: 16) {
                     Text(server.displayPrice.map { String(format: "%.0f ₽/час", $0) } ?? "—")
                         .font(Theme.sectionTitle)
-                        .bold()
+                        .fontWeight(.medium)
                         .foregroundStyle(Theme.textPrimary)
                         .monospacedDigit()
                     Spacer(minLength: 16)
@@ -258,7 +268,7 @@ struct ServerCard: View {
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.cardServer, in: RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous))
         }
         .buttonStyle(.card)
         .accessibilityLabel("\(server.name), пинг \(server.bestPing.map { "\($0) мс" } ?? "неизвестен")")
@@ -268,7 +278,7 @@ struct ServerCard: View {
         HStack(spacing: 8) {
             Text(title)
                 .font(Theme.secondary)
-                .foregroundStyle(Theme.textSecondary)
+                .foregroundStyle(Theme.label)
             Text(value)
                 .font(Theme.secondary)
                 .foregroundStyle(Theme.textPrimary)
@@ -390,6 +400,94 @@ struct ConnectPill: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
             .background(Theme.accent, in: Capsule())
+    }
+}
+
+// MARK: - Верхняя панель экрана серверов (phone_computers_activity.xml)
+
+/// Панель как в `phone_computers_activity.xml`: кнопка «Назад» слева,
+/// «Обновить» справа, крупный заголовок («Где играем?», 32sp) и подпись.
+struct PhoneNavBar: View {
+    let title: String
+    var subtitle: String?
+    let backAction: () -> Void
+    let refreshAction: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 16) {
+                Button {
+                    backAction()
+                } label: {
+                    Image(systemName: "arrow.left")
+                        .font(Theme.sectionTitle)
+                        .foregroundStyle(Theme.textPrimary)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Назад")
+
+                Spacer(minLength: 16)
+
+                Button {
+                    refreshAction()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(Theme.sectionTitle)
+                        .foregroundStyle(Theme.textPrimary)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Обновить")
+            }
+
+            Text(title)
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(Theme.textPrimary)
+                .focusable(true)
+
+            if let subtitle {
+                Text(subtitle)
+                    .font(Theme.body)
+                    .foregroundStyle(Theme.textSecondary)
+                    .focusable(true)
+            }
+        }
+    }
+}
+
+/// Переключаемые вкладки экрана серверов (`ru.mts.fogplay_tv.TabsView`):
+/// «Автоподбор сервера» / «Все сервера» + кнопка «Фильтры».
+struct PhoneTabs: View {
+    let tabs: [String]
+    @Binding var selected: Int
+    let filterAction: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(Array(tabs.enumerated()), id: \.offset) { index, title in
+                Button {
+                    selected = index
+                } label: {
+                    Text(title)
+                        .font(Theme.secondary)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                }
+                .buttonStyle(selected == index ? .borderedProminent : .bordered)
+                .tint(Theme.accent)
+                .accessibilityLabel(title)
+            }
+
+            Button {
+                filterAction()
+            } label: {
+                Image(systemName: "slider.horizontal")
+                    .font(Theme.secondary)
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("Фильтры")
+        }
     }
 }
 
