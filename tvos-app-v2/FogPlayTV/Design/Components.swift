@@ -464,16 +464,22 @@ struct PhoneTabs: View {
     var body: some View {
         HStack(spacing: 12) {
             ForEach(Array(tabs.enumerated()), id: \.offset) { index, title in
-                Button {
-                    selected = index
-                } label: {
-                    Text(title)
-                        .font(Theme.secondary)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
+                // Тернарник в .buttonStyle(...) не компилируется (тип не
+                // выводится) — ветви через Group.
+                Group {
+                    if selected == index {
+                        Button {
+                            selected = index
+                        } label: { label(title) }
+                            .buttonStyle(.borderedProminent)
+                            .tint(Theme.accent)
+                    } else {
+                        Button {
+                            selected = index
+                        } label: { label(title) }
+                            .buttonStyle(.bordered)
+                    }
                 }
-                .buttonStyle(selected == index ? .borderedProminent : .bordered)
-                .tint(Theme.accent)
                 .accessibilityLabel(title)
             }
 
@@ -488,6 +494,13 @@ struct PhoneTabs: View {
             .buttonStyle(.bordered)
             .accessibilityLabel("Фильтры")
         }
+    }
+
+    private func label(_ title: String) -> some View {
+        Text(title)
+            .font(Theme.secondary)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
     }
 }
 
