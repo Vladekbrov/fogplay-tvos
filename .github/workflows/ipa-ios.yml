@@ -1,0 +1,116 @@
+name: IPA-iOS
+
+# Сборка неподписанного iOS IPA приложения FogPlay (ios-app/).
+# Интерфейс — по концепту GigaStudio, доработанный до дизайна iOS 26
+# (Liquid Glass для плавающих контролов, стандартные материалы для
+# контента). tvOS-приложение собирается своими workflow'ами и не тронуто.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'ios-app/**'
+      - 'Sources/**'
+      - '.github/workflows/ipa-ios.yml'
+
+jobs:
+  ipa:
+    name: Build unsigned iOS IPA
+    # Intel-раннер: arm64 (macos-latest) GitHub стабильно не выдаёт по
+    # capacity — джоб отменялся на этапе ожидания runner'а. Хост не влияет
+    # на результат: xcodebuild всё равно собирает iOS arm64.
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          ls /Applications | grep -i xcode || true
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i ios || true
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      # webrtc-sdk/Specs 150.7871.01: xcframework со слайсами ios-arm64 и
+      # ios-arm64-simulator, MinimumOSVersion 17.0, модуль WebRTC.
+      - name: Download GoogleWebRTC xcframework
+        working-directory: ios-app
+        run: |
+          set -o pipefail
+          mkdir -p Frameworks
+          curl -fL --retry 3 -o Frameworks/WebRTC.xcframework.zip \
+            https://github.com/webrtc-sdk/Specs/releases/download/150.7871.01/WebRTC.xcframework.zip
+          unzip -q Frameworks/WebRTC.xcframework.zip -d Frameworks
+          rm Frameworks/WebRTC.xcframework.zip
+          test -d Frameworks/WebRTC.xcframework/ios-arm64
+
+      - name: Generate Xcode project with WebRTC
+        working-directory: ios-app
+        run: |
+          set -o pipefail
+          python3 tools/webrtc-spec.py
+          xcodegen generate --spec project.webrtc.yml
+
+      # Архив без подписи: CODE_SIGNING_ALLOWED=NO отключает подпись
+      # целиком, provisioning profile не нужен.
+      - name: Archive for iOS (unsigned)
+        working-directory: ios-app
+        run: |
+          set -o pipefail
+          rm -rf build/FogPlay.xcarchive
+          xcodebuild archive \
+            -project FogPlay.xcodeproj \
+            -scheme FogPlay \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -archivePath build/FogPlay.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      # IPA — это zip с папкой Payload внутри (Payload/<App>.app).
+      - name: Package unsigned IPA
+        working-directory: ios-app
+        run: |
+          set -o pipefail
+          APP="build/FogPlay.xcarchive/Products/Applications/FogPlay.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::$APP not found - archive is empty (SKIP_INSTALL?)"
+            exit 1
+          fi
+          rm -rf build/Payload build/FogPlay-unsigned.ipa
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          (cd build && zip -qry FogPlay-unsigned.ipa Payload)
+          ls -lh build/FogPlay-unsigned.ipa
+          unzip -l build/FogPlay-unsigned.ipa | sed -n '1,12p'
+
+      # Проверка состава IPA: исполняемый файл, Info.plist, встроенный
+      # фреймворк WebRTC. Чтобы артефакт не оказался пустышкой.
+      - name: Verify IPA contents
+        working-directory: ios-app
+        run: |
+          set -o pipefail
+          APP="build/FogPlay.xcarchive/Products/Applications/FogPlay.app"
+          test -f "$APP/FogPlay"            || { echo "::error::no executable"; exit 1; }
+          test -f "$APP/Info.plist"         || { echo "::error::no Info.plist"; exit 1; }
+          test -d "$APP/Frameworks/WebRTC.framework" || { echo "::error::WebRTC not embedded"; exit 1; }
+          echo "--- bundle contents ---"
+          ls -1 "$APP"
+          echo "--- embedded frameworks ---"
+          ls -1 "$APP/Frameworks"
+          echo "--- Mach-O ---"
+          file "$APP/FogPlay"
+          lipo -info "$APP/FogPlay" || true
+          echo "--- Info.plist keys ---"
+          plutil -p "$APP/Info.plist" | grep -E 'CFBundle(Identifier|Executable|Name|DisplayName|ShortVersion)|UIDeviceFamily|MinimumOSVersion' || true
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: FogPlay-unsigned-ipa-ios
+          path: ios-app/build/FogPlay-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
