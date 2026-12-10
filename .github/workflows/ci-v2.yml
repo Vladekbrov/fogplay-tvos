@@ -51,8 +51,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+# XcodeGen бинарником из релиза: Homebrew на macOS Intel больше
+      # не собирает bottles ("no longer builds bottles"), поэтому brew
+      # install не работает.
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          set -o pipefail
+          curl -fL --retry 3 -o /tmp/xcodegen.zip \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          unzip -qo /tmp/xcodegen.zip -d /tmp/xcodegen
+          install -m 755 /tmp/xcodegen/xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+          xcodegen --version
 
       - name: Generate Xcode project
         run: xcodegen generate
