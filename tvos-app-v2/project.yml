@@ -55,6 +55,9 @@ targets:
         SWIFT_STRICT_CONCURRENCY: minimal
         CODE_SIGN_STYLE: Automatic
         ENABLE_USER_SCRIPT_SANDBOXING: NO
+        # Без этого dyld падает на старте: `Library not loaded:
+        # @rpath/WebRTC.framework/WebRTC ... no LC_RPATH's found`.
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks"
       configs:
         Debug:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
