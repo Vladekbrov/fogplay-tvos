@@ -168,7 +168,7 @@ struct HomeScreen: View {
             NavigationLink {
                 CatalogScreen()
             } label: {
-                WhiteButton(title: "Выбрать игру")
+                WhiteButton(title: "Выбрать игру") {}
             }
             .buttonStyle(.plain)
         }

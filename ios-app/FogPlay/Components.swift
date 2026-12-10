@@ -554,9 +554,9 @@ struct ServerRow: View {
 struct SettingsRow: View {
     let symbol: String
     let label: String
-    var value: String?
     var iconColor: Color = Theme.tint
     var textColor: Color = .white
+    var value: String?
     let action: () -> Void
 
     var body: some View {
