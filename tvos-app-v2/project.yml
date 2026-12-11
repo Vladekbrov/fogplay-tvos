@@ -46,8 +46,8 @@ targets:
         # record-capable: без этого ключа система (TCC) убивает приложение
         # в момент старта стрима.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Для воспроизведения звука игры через аудиосессию стрима. Разрешение запрашивается один раз; микрофон используется только аудиомодулем стрима.
-        MARKETING_VERSION: "7.0"
-        CURRENT_PROJECT_VERSION: "30"
+        MARKETING_VERSION: "7.4"
+        CURRENT_PROJECT_VERSION: "31"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: 3
         SUPPORTED_PLATFORMS: "appletvos appletvsimulator"

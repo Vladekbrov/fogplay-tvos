@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import FogPlayCore
 import FogPlayNet
@@ -110,9 +111,19 @@ public final class SessionStore: ObservableObject, GamepadSender {
         }
     ) {
         self.auth = auth
+        // Идентификация клиента: Android шлёт app/version/device_manufacturer
+        // в каждый запрос к fogplay.mts.ru (FogplayApiEnvironment). Без них
+        // сервер отвечает 400 «Отсутствуют обязательные параметры: app, version»
+        // на каталоге и на выборе компьютера — именно из-за этого каталог
+        // приходил пустым: клиент создавался без identity.
         self.api = APIClient(
             transport: transport,
-            tokenProvider: { [auth] in auth.token }
+            tokenProvider: { [auth] in auth.token },
+            identity: APIClientIdentity(
+                app: auth.appId,
+                version: Self.clientVersion,
+                deviceManufacturer: "Apple"
+            )
         )
         self.rtcFactory = rtcFactory
         self.input = GameControllerInput(sender: nil)
@@ -126,6 +137,11 @@ public final class SessionStore: ObservableObject, GamepadSender {
 
     /// Ключ хранения номера телефона.
     private static let phoneKey = "ru.mts.fogplay.phone"
+
+    /// Версия клиента для API — из бандла, как на Android (versionName).
+    public static var clientVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+    }
 
     // MARK: - История игр («Я играл»)
 
