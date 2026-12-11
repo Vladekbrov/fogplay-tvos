@@ -18,7 +18,9 @@ struct GameDetailScreen: View {
 
     @State private var mode: Mode = .all
     @State private var sort: Sort = .ping
+    @State private var steamOn = false
     @State private var pendingStart: FogplayComputer?
+    @State private var showSteamHelp = false
 
     private enum Mode: String, CaseIterable {
         case all = "Все серверы"
@@ -95,6 +97,11 @@ struct GameDetailScreen: View {
         } message: {
             Text("Пинг \(pendingStart?.bestPing ?? 0) мс — управление может быть с задержкой. Рекомендуем серверы с пингом до 100 мс.")
         }
+        .alert("Как играть в Steam?", isPresented: $showSteamHelp) {
+            Button("Понятно", role: .cancel) {}
+        } message: {
+            Text("Для игр, которым нужен Steam, войдите в свой аккаунт Steam на сервере перед запуском. Если своего аккаунта нет — включите «Свой аккаунт Steam», и приложение подберёт сервер, где вход уже выполнен.")
+        }
         .task { await store.loadGameData(gameId: game.id) }
     }
 
@@ -161,8 +168,7 @@ struct GameDetailScreen: View {
     }
 
     private var priceText: String {
-        guard game.minPrice != nil else { return "по тарифу" }
-        return "от \(priceFrom == priceFrom.rounded() ? String(Int(priceFrom)) : String(format: "%.0f", priceFrom)) ₽/час"
+        PriceFormat.from(game.minPrice)
     }
 
     private var gameMeta: String {
@@ -182,6 +188,11 @@ struct GameDetailScreen: View {
 
     private var info: some View {
         VStack(alignment: .leading, spacing: 20) {
+            SteamControls(isOn: $steamOn) {
+                showSteamHelp = true
+            }
+            .padding(.horizontal, Theme.gutter)
+
             modePicker
 
             if mode == .all {
@@ -336,7 +347,7 @@ struct GameDetailScreen: View {
     }
 
     private var price: String {
-        game.minPrice.map { String(format: "%.0f", $0) } ?? "—"
+        game.minPrice.map { PriceFormat.perHour($0) } ?? "—"
     }
 
     private func pingColor(_ ping: Int?) -> Color {
@@ -436,13 +447,13 @@ struct GameDetailScreen: View {
         if let ping = server.bestPing, ping > 100 {
             pendingStart = server
         } else {
-            store.startStream(game, computer: server, steamAccount: false)
+            store.startStream(game, computer: server, steamAccount: steamOn)
         }
     }
 
     private func confirmStart() {
         if let server = pendingStart {
-            store.startStream(game, computer: server, steamAccount: false)
+            store.startStream(game, computer: server, steamAccount: steamOn)
         }
         pendingStart = nil
     }

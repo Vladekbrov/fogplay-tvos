@@ -97,7 +97,7 @@ struct ProfileScreen: View {
             Text("FogPlay Pro")
                 .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(.white)
-            Text("Поминутная оплата · от \(minPrice) ₽/час")
+            Text("Поминутная оплата · от \(PriceFormat.perHour(minPrice))")
                 .font(Theme.bodyMedium)
                 .foregroundStyle(Color.white.opacity(0.75))
 

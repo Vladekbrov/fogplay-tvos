@@ -1,29 +1,22 @@
 import SwiftUI
 import FogPlayCore
 
-/// «Каталог» — по концепту GigaStudio (`catalog-screen.tsx`): заголовок,
-/// поиск, чики категорий и сетка карточек 2 колонки (aspect 3/4).
+/// «Каталог» — дизайн концепта GigaStudio, функции с сайта fogplay.mts.ru:
+/// поиск, жанровые чипы (как на сайте), сортировка «Сначала популярные /
+/// Сначала дешёвые» и сетка карточек 3:4.
 struct CatalogScreen: View {
     @EnvironmentObject private var store: SessionStore
 
     @State private var query = ""
-    @State private var category = "Все"
     @State private var openGame: FogplayGame?
-
-    /// Категории концепта; «Все» + набор жанров из store.
-    private let categories = ["Все", "Экшен", "RPG", "Шутер", "Гонки", "Спорт",
-                              "Файтинг", "Выживание", "Песочница"]
 
     private var games: [FogplayGame] {
         let base = store.visibleGames
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return base }
         return base.filter { game in
-            let inCategory = category == "Все"
-                || game.name.range(of: category, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-                || (game.description ?? "").range(of: category, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-            let inQuery = q.isEmpty
-                || game.name.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-            return inCategory && inQuery
+            game.name.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                || (game.description ?? "").range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil
         }
     }
 
@@ -38,7 +31,8 @@ struct CatalogScreen: View {
                 VStack(alignment: .leading, spacing: 0) {
                     header
                     searchField
-                    categoryChips
+                    genreChips
+                    sortRow
                     grid
                 }
                 .padding(.bottom, 120)
@@ -79,12 +73,17 @@ struct CatalogScreen: View {
         .padding(.horizontal, Theme.gutter)
     }
 
-    private var categoryChips: some View {
+    // MARK: - Фильтры сайта: жанры и сортировка
+
+    private var genreChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(categories, id: \.self) { item in
-                    CategoryChip(title: item, isSelected: category == item) {
-                        category = item
+                GenreChip(title: "Все жанры", isSelected: store.genre == nil) {
+                    store.setGenre(nil)
+                }
+                ForEach(SessionStore.Genre.allCases, id: \.self) { genre in
+                    GenreChip(title: genre.rawValue, isSelected: store.genre == genre) {
+                        store.setGenre(genre)
                     }
                 }
             }
@@ -93,12 +92,33 @@ struct CatalogScreen: View {
         }
     }
 
+    private var sortRow: some View {
+        HStack(spacing: 8) {
+            Text("Сортировать по:")
+                .font(Theme.bodyMedium)
+                .foregroundStyle(Theme.labelSecondary)
+            ForEach(SessionStore.Sort.allCases, id: \.self) { option in
+                GenreChip(title: option.rawValue, isSelected: store.sort == option) {
+                    store.sort = option
+                }
+            }
+            Spacer(minLength: 8)
+        }
+        .padding(.horizontal, Theme.gutter)
+        .padding(.bottom, 14)
+    }
+
     // MARK: - Сетка
 
     @ViewBuilder
     private var grid: some View {
         if store.games.isEmpty && store.isBusy {
             LoadingState()
+        } else if store.games.isEmpty, let error = store.errorText, !error.isEmpty {
+            ErrorState(message: error) {
+                Task { await store.loadGames() }
+            }
+            .padding(.horizontal, Theme.gutter)
         } else if games.isEmpty {
             EmptyState(text: "Ничего не нашлось", symbol: "magnifyingglass")
                 .padding(.horizontal, Theme.gutter)
@@ -113,5 +133,25 @@ struct CatalogScreen: View {
             }
             .padding(.horizontal, Theme.gutter)
         }
+    }
+}
+
+/// Жанровой чип: выбранный — заливка tint, иной — fills-3.
+struct GenreChip: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
+                .foregroundStyle(isSelected ? .white : Color.white.opacity(0.8))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(isSelected ? Theme.tint : Theme.fill3, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }

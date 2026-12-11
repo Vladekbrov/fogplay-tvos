@@ -127,7 +127,7 @@ struct GameCard: View {
 
     private var priceText: String {
         guard let price = game.minPrice else { return "по тарифу" }
-        return "от \(price == price.rounded() ? String(Int(price)) : String(format: "%.0f", price)) ₽/час"
+        return PriceFormat.from(price)
     }
 
     private var cover: some View {
@@ -465,7 +465,7 @@ struct TopServerCard: View {
     }
 
     private var price: String {
-        server.displayPrice.map { String(format: "%.0f", $0) } ?? "—"
+        server.displayPrice.map { PriceFormat.perHour($0) } ?? "—"
     }
 
     private var pingText: String {
@@ -532,11 +532,59 @@ struct ServerRow: View {
     }
 
     private var price: String {
-        server.displayPrice.map { String(format: "%.0f", $0) } ?? "—"
+        server.displayPrice.map { PriceFormat.perHour($0) } ?? "—"
     }
 
     private var pingText: String {
         server.bestPing.map { "\($0) мс" } ?? "—"
+    }
+
+    private var pingColor: Color {
+        guard let ping = server.bestPing else { return Theme.labelSecondary }
+        if ping < 20 { return Theme.iosGreen }
+        if ping < 30 { return Theme.iosYellow }
+        return Theme.iosOrange
+    }
+}
+
+// MARK: - Компактная карточка сервера (секция «Все серверы»)
+
+/// Карточка сервера для горизонтальной секции на «Главной»: название,
+/// пинг, GPU и цена — данные те же, что в списке на экране игры.
+struct HomeServerCard: View {
+    let server: FogplayComputer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "desktopcomputer")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.tint)
+                Text(server.name)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+            }
+            HStack(spacing: 4) {
+                Image(systemName: "wifi")
+                    .font(.system(size: 11))
+                Text(server.bestPing.map { "\($0) мс" } ?? "—")
+                    .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
+            }
+            .foregroundStyle(pingColor)
+            Text(server.gpu ?? "—")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.labelSecondary)
+                .lineLimit(1)
+            Text(PriceFormat.perHour(server.displayPrice))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .monospacedDigit()
+        }
+        .padding(14)
+        .frame(width: 168, alignment: .leading)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous))
     }
 
     private var pingColor: Color {
@@ -644,5 +692,74 @@ struct LoadingState: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 64)
+    }
+}
+
+/// Состояние ошибки: текст ошибки API (а не молчаливый пустой список) и
+/// кнопка «Повторить».
+struct ErrorState: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 30))
+                .foregroundStyle(Theme.iosOrange)
+            Text("Не удалось загрузить")
+                .font(Theme.bodyLarge)
+                .foregroundStyle(.white)
+            Text(message)
+                .font(Theme.bodyMedium)
+                .foregroundStyle(Theme.labelSecondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+            TintButton(title: "Повторить", symbol: "arrow.clockwise", action: retry)
+                .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 48)
+    }
+}
+
+/// Переключатель «Свой аккаунт Steam» — функция tvOS-версии, перенесённая
+/// в этот дизайн (в APK это `FogSwitchView`).
+struct SteamControls: View {
+    @Binding var isOn: Bool
+    let helpAction: () -> Void
+
+    var body: some View {
+        HStack(spacing: 20) {
+            Button {
+                isOn.toggle()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: isOn ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 22))
+                        .foregroundStyle(isOn ? Theme.tint : Theme.labelSecondary)
+                    Text("Свой аккаунт Steam")
+                        .font(Theme.body)
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(Theme.fill3, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isOn ? "включено" : "выключено")
+
+            Button {
+                helpAction()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 14))
+                    Text("Как играть в Steam?")
+                        .font(Theme.bodyMedium)
+                }
+                .foregroundStyle(Theme.tint)
+            }
+            .buttonStyle(.plain)
+        }
     }
 }

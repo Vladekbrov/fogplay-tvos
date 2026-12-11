@@ -116,9 +116,16 @@ public final class SessionStore: ObservableObject, GamepadSender {
         )
         self.rtcFactory = rtcFactory
         self.input = GameControllerInput(sender: nil)
+        // Номер хранится на устройстве: после перезапуска профиль не должен
+        // показывать «Гость», если токен в Keychain ещё жив.
+        let saved = UserDefaults.standard.string(forKey: Self.phoneKey) ?? ""
+        self.phoneNumber = saved
         if auth.isAuthorized { phase = .catalog }
         rebuildPlayed()
     }
+
+    /// Ключ хранения номера телефона.
+    private static let phoneKey = "ru.mts.fogplay.phone"
 
     // MARK: - История игр («Я играл»)
 
@@ -170,6 +177,7 @@ public final class SessionStore: ObservableObject, GamepadSender {
                     )
                 )
                 phoneNumber = digits
+                UserDefaults.standard.set(digits, forKey: Self.phoneKey)
                 phase = .otp(phone: digits)
             } catch {
                 errorText = describe(error)
@@ -191,7 +199,7 @@ public final class SessionStore: ObservableObject, GamepadSender {
                     OtpSubmitRequest(
                         code: code,
                         deviceId: auth.deviceId,
-                        deviceName: "Apple TV",
+                        deviceName: UIDevice.current.userInterfaceIdiom == .pad ? "Apple iPad" : "Apple iPhone",
                         appId: auth.appId
                     )
                 )
@@ -199,6 +207,10 @@ public final class SessionStore: ObservableObject, GamepadSender {
                     auth.token = token
                     phase = .catalog
                     await loadAll()
+                    // Номер сохранён при вводе; на случай запуска без него.
+                    if !phoneNumber.isEmpty {
+                        UserDefaults.standard.set(phoneNumber, forKey: Self.phoneKey)
+                    }
                 } else {
                     errorText = "Сервер не вернул токен"
                 }
@@ -215,6 +227,7 @@ public final class SessionStore: ObservableObject, GamepadSender {
         auth.clear()
         phase = .login
         phoneNumber = ""
+        UserDefaults.standard.removeObject(forKey: Self.phoneKey)
     }
 
     // MARK: - Данные
@@ -509,6 +522,16 @@ public final class SessionStore: ObservableObject, GamepadSender {
         if let api = error as? APIError {
             switch api {
             case .httpStatus(let code, let body):
+                // Токен протух или не принят — выбрасываем на авторизацию,
+                // иначе пользователь видит вечный пустой каталог.
+                if code == 401 || code == 403 {
+                    Task { @MainActor in
+                        auth.clear()
+                        phase = .login
+                        errorText = "Сессия истекла — войдите снова"
+                        UserDefaults.standard.removeObject(forKey: Self.phoneKey)
+                    }
+                }
                 return "Сервер ответил \(code). \(body.prefix(120))"
             case .transport(let reason):
                 return "Сеть: \(reason)"

@@ -139,6 +139,12 @@ struct LibraryScreen: View {
                 }
             }
             .padding(.top, 32)
+        } else if store.games.isEmpty, let error = store.errorText, !error.isEmpty {
+            ErrorState(message: error) {
+                Task { await store.loadGames() }
+            }
+            .padding(.horizontal, Theme.gutter)
+            .padding(.top, 48)
         } else {
             EmptyState(text: "Здесь появятся игры, в которые вы играли", symbol: "books.vertical")
                 .padding(.top, 48)

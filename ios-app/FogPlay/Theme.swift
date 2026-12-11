@@ -65,6 +65,22 @@ enum Theme {
     static let priceLarge = Font.system(size: 26, weight: .bold)
 }
 
+/// Единый формат цены. Сырая интерполяция `\(Double)` в русской локали
+/// даёт «35,0000000» — поэтому все цены идут через этот хелпер.
+enum PriceFormat {
+    /// «35 ₽/час».
+    static func perHour(_ value: Double?) -> String {
+        guard let value else { return "по тарифу" }
+        return "\(Int(value.rounded())) ₽/час"
+    }
+
+    /// «от 35 ₽/час».
+    static func from(_ value: Double?) -> String {
+        guard let value else { return "по тарифу" }
+        return "от \(Int(value.rounded())) ₽/час"
+    }
+}
+
 /// Фон приложения: плоский `#05060c` + два размытых цветных пятна
 /// (cyan и fuchsia), как в концепте.
 struct AppBackground: View {

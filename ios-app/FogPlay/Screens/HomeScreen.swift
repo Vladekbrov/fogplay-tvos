@@ -38,7 +38,9 @@ struct HomeScreen: View {
                     header
                     banner
                     promoCard
+                    errorState
                     continueSection
+                    serversSection
                     newSection
                     popularSection
                 }
@@ -53,6 +55,7 @@ struct HomeScreen: View {
             }
         }
         .task { await store.loadGames() }
+        .task { await store.loadServers() }
     }
 
     // MARK: - Шапка
@@ -186,10 +189,48 @@ struct HomeScreen: View {
     }
 
     private var priceText: String {
-        minPrice == minPrice.rounded() ? String(Int(minPrice)) : String(format: "%.0f", minPrice)
+        PriceFormat.perHour(minPrice)
     }
 
     // MARK: - Секции
+
+    /// Ошибка загрузки каталога — видна пользователю, а не молчаливый
+    /// пустой экран.
+    @ViewBuilder
+    private var errorState: some View {
+        if store.games.isEmpty, let error = store.errorText, !error.isEmpty {
+            ErrorState(message: error) {
+                Task { await store.loadGames() }
+            }
+            .padding(.horizontal, Theme.gutter)
+            .padding(.top, 24)
+        }
+    }
+
+    /// «Все серверы» — функция вкладки сайта: серверы без привязки к игре,
+    /// отсортированные по пингу.
+    @ViewBuilder
+    private var serversSection: some View {
+        if !store.servers.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeader(title: "Все серверы")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(store.servers.sorted { ($0.bestPing ?? .max) < ($1.bestPing ?? .max) }.prefix(8), id: \.id) { server in
+                            NavigationLink {
+                                CatalogScreen()
+                            } label: {
+                                HomeServerCard(server: server)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, Theme.gutter)
+                }
+            }
+            .padding(.top, 32)
+        }
+    }
 
     private var continueSection: some View {
         Group {
